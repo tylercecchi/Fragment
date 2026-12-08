@@ -5,7 +5,7 @@ import { Hono } from "hono";
 import fs from "node:fs";
 import path from "node:path";
 import type { BriefSynthesis, Device, Endpoint, Flow, RelationKind, Region, Status, TangentMove, TradeoffVerdict } from "../shared/types.js";
-import { newId, now, projectDb, projectDir, projectExists, projectsDir } from "./db.js";
+import { closeProject, DATA_DIR, newId, now, projectDb, projectDir, projectExists, projectsDir } from "./db.js";
 import { planStatus } from "./claudeCode.js";
 import { hasCredentials, modelChoice, provider, setModelChoice, setProvider } from "./model.js";
 import {
@@ -97,6 +97,22 @@ app.get("/api/projects", (c) => {
     .map((id) => getProject(projectDb(id)))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   return c.json(projects);
+});
+
+/**
+ * Deletes a project: its folder moves to the data folder's "deleted" folder (with when it was deleted),
+ * so it can be recovered by moving it back. Not while one of its rounds is being drawn.
+ */
+app.delete("/api/projects/:id", (c) => {
+  const id = c.req.param("id");
+  if (!projectExists(id)) return c.json({ error: "Project not found." }, 404);
+  const drawing = projectDb(id).prepare(`SELECT 1 FROM rounds WHERE status IN ('interpreting', 'drawing') LIMIT 1`).get();
+  if (drawing) return c.json({ error: "A round is being drawn in this project. Delete it once it's done." }, 409);
+  closeProject(id);
+  const bin = path.join(DATA_DIR, "deleted");
+  fs.mkdirSync(bin, { recursive: true });
+  fs.renameSync(projectDir(id), path.join(bin, `${id}-${new Date().toISOString().replace(/[:.]/g, "-")}`));
+  return c.json({ ok: true });
 });
 
 app.post("/api/projects", async (c) => {

@@ -101,7 +101,8 @@ export function CallForm({ project, notes, onProjectChange, onCalled, onCancel, 
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onCancel]);
-  const [kind, setKind] = useState<ScreenKind>(fromDraftId ? "flow" : initialKind);
+  // Screen or flow is chosen before the form opens (New screen / New flow); the title says which.
+  const kind: ScreenKind = fromDraftId ? "flow" : initialKind;
   const isFlow = kind === "flow";
   const startsFrom = useResource<{ id: string; name: string; screenshotUrl: string | null }>(
     isFlow && fromDraftId ? `/api/projects/${project.id}/drafts/${fromDraftId}/summary` : null,
@@ -156,19 +157,6 @@ export function CallForm({ project, notes, onProjectChange, onCalled, onCancel, 
     <div className="call">
       <h1>{isFlow ? "New flow" : "New screen"}</h1>
       <form onSubmit={submitName} className="call-form">
-        <fieldset className="segmented">
-          <legend title="A screen is one view. A flow is a task, drawn as a strip of steps.">Make</legend>
-          <div className="segmented-track">
-            <label title="One view of the product">
-              <input type="radio" name="kind" checked={!isFlow} onChange={() => setKind("screen")} />
-              <span>Screen</span>
-            </label>
-            <label title="A task, drawn as a strip of 3 to 6 steps">
-              <input type="radio" name="kind" checked={isFlow} onChange={() => setKind("flow")} />
-              <span>Flow</span>
-            </label>
-          </div>
-        </fieldset>
         {/* How finished the new screen's first round is: chosen up front, with what to make. */}
         <FidelitySetting value={fidelity} onChange={setFidelity} name="call-fidelity" />
         {starting && startsFrom.data && (

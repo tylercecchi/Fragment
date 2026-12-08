@@ -207,3 +207,13 @@ test("defaults library: Fragment's set, sets of your own, using one with undo, a
   const third = await call<{ id: string }>(`${base}/threads`, "POST", { screenId: d.screen.id, name: "Third", statement: "Yet another" });
   assert.ok((await recipe(third.id)).every((i) => i.source === "default"));
 });
+
+test("deleting a project moves it to the deleted folder, out of the list", async () => {
+  const p = await call<Project>("/api/projects", "POST", { name: "To delete", device: "mobile" });
+  assert.ok((await call<Project[]>("/api/projects")).some((x) => x.id === p.id));
+  await call(`/api/projects/${p.id}`, "DELETE");
+  assert.ok(!(await call<Project[]>("/api/projects")).some((x) => x.id === p.id), "gone from the list");
+  const bin = path.join(tmp, "deleted");
+  assert.ok(fs.readdirSync(bin).some((d) => d.startsWith(`${p.id}-`)), "kept in the deleted folder, recoverable");
+  await assert.rejects(call(`/api/projects/${p.id}`, "DELETE"), /404/);
+});

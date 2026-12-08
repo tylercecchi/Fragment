@@ -127,7 +127,7 @@ export function ProjectView({ projectId, view: route, screenId: routeScreen, dra
       )}
 
       {calling && project.data && (
-        <CallModal onCancel={cancelCall}>
+        <CallModal onCancel={cancelCall} label={callKind === "flow" ? "New flow" : "New screen"}>
           <CallForm
             key={`call/${callKind}/${callFrom ?? ""}`}
             kind={callKind}
@@ -286,7 +286,7 @@ function useTuckOnScroll(toolbar: RefObject<HTMLElement | null>, view: string): 
 }
 
 /** The new-screen form as a modal over the current view: Escape, the ×, or a click outside closes it. */
-function CallModal({ onCancel, children }: { onCancel: () => void; children: ReactNode }) {
+function CallModal({ onCancel, label, children }: { onCancel: () => void; label: string; children: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = dialog.current;
@@ -295,7 +295,7 @@ function CallModal({ onCancel, children }: { onCancel: () => void; children: Rea
     d?.querySelector<HTMLElement>(".call-modal-body input:not([type=radio]):not([type=checkbox]), .call-modal-body textarea")?.focus();
   }, []);
   return (
-    <dialog ref={dialog} className="call-modal" aria-label="New screen"
+    <dialog ref={dialog} className="call-modal" aria-label={label}
       onCancel={(e) => { e.preventDefault(); onCancel(); }}
       onClick={(e) => { if (e.target === e.currentTarget) onCancel(); }}>
       <button className="icon-button call-modal-close" onClick={onCancel} aria-label="Close" title="Close"><Icon name="close" /></button>

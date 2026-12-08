@@ -72,12 +72,19 @@ export function ScreensMenu({ projectId, screens, currentId, device }: { project
               {q && shown.length === 0 && <p className="hint screens-none">Nothing called “{query.trim()}”.</p>}
             </div>
           )}
-          {/* Making one: the panel's only content before there are screens, a quiet footer after. */}
-          <div className={`screens-new ${screens.length === 0 ? "is-only" : ""}`}>
-            {screens.length === 0 && <p className="hint">No screens yet. Call one from your notes.</p>}
-            <a href={`#/p/${projectId}/call`} className="screens-new-link" onClick={() => setOpen(false)}><Icon name="plus" /> New screen</a>
-            <a href={`#/p/${projectId}/call/flow`} className="screens-new-link" onClick={() => setOpen(false)}><Icon name="plus" /> New flow</a>
-          </div>
+          {/* Before there are screens, the panel offers making the first, large. After, New in the toolbar does it. */}
+          {screens.length === 0 && (
+            <div className="screens-first-row">
+              <a href={`#/p/${projectId}/call`} className="screen-card is-new screens-first" onClick={() => setOpen(false)}>
+                <span className="screen-card-thumb"><Icon name="plus" /></span>
+                <span className="screen-card-name">New screen</span>
+              </a>
+              <a href={`#/p/${projectId}/call/flow`} className="screen-card is-new screens-first" onClick={() => setOpen(false)}>
+                <span className="screen-card-thumb"><Icon name="plus" /></span>
+                <span className="screen-card-name">New flow</span>
+              </a>
+            </div>
+          )}
         </div>
       )}
     </div>

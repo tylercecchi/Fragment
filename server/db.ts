@@ -442,6 +442,12 @@ function recoverInterrupted(db: Database.Database) {
   db.prepare(`UPDATE exports SET status='failed', error=? WHERE status='writing'`).run(message);
 }
 
+/** Closes one project's database, if it's open (before moving its folder). */
+export function closeProject(id: string) {
+  open.get(id)?.close();
+  open.delete(id);
+}
+
 export function closeAll() {
   for (const db of open.values()) db.close();
   open.clear();

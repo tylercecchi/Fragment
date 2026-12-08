@@ -4,7 +4,7 @@ import { request, useAction, useHashRoute, useResource } from "./api";
 import { setThreadSlot } from "./headerSlot";
 import { Icon } from "./icons";
 import { NewProjectDialog } from "./NewProject";
-import { openNewProject, PROJECT_CREATED, PROJECT_RENAMED } from "./newProjectEvent";
+import { LAST_PROJECT, openNewProject, PROJECT_CREATED, PROJECT_RENAMED } from "./newProjectEvent";
 
 interface Settings {
   provider: "plan" | "api";
@@ -91,7 +91,16 @@ function ProjectRow({ project, current, onRenamed }: { project: Project; current
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(project.name);
   const saving = useAction();
-  const cancel = () => { setEditing(false); setName(project.name); };
+  const [confirming, setConfirming] = useState(false);
+  const cancel = () => { setEditing(false); setConfirming(false); setName(project.name); };
+  // Deleted, the project moves to Fragment's "deleted" folder; if it was open, home opens another.
+  const remove = () => void saving.run(async () => {
+    await request(`/api/projects/${project.id}`, "DELETE");
+    if (localStorage.getItem(LAST_PROJECT) === project.id) localStorage.removeItem(LAST_PROJECT);
+    await onRenamed();
+    window.dispatchEvent(new Event(PROJECT_RENAMED));
+    if (current) window.location.hash = "#/";
+  });
   const save = () => {
     const next = name.trim();
     if (!next || next === project.name) { cancel(); return; }
@@ -113,6 +122,19 @@ function ProjectRow({ project, current, onRenamed }: { project: Project; current
       </form>
     );
   }
+  // Deleting asks once, in the row itself.
+  if (confirming) {
+    return (
+      <div className="project-delete-confirm" role="group" aria-label={`Delete ${project.name}`}>
+        <span>Delete “{project.name}”?</span>
+        <span className="project-delete-actions">
+          <button type="button" className="button small danger" disabled={saving.busy} onClick={remove}>Delete</button>
+          <button type="button" className="link" onClick={() => setConfirming(false)}>Keep it</button>
+        </span>
+        {saving.error && <span className="error">{saving.error}</span>}
+      </div>
+    );
+  }
   return (
     <div className={`project-menu-row ${current ? "is-current" : ""}`}>
       <a className="menu-item project-menu-item" role="menuitem" href={`#/p/${project.id}`} aria-current={current ? "page" : undefined}>
@@ -123,6 +145,9 @@ function ProjectRow({ project, current, onRenamed }: { project: Project; current
       </a>
       <button className="icon-button project-menu-rename" aria-label={`Rename ${project.name}`} title="Rename" onClick={() => setEditing(true)}>
         <Icon name="edit" />
+      </button>
+      <button className="icon-button project-menu-rename project-menu-delete" aria-label={`Delete ${project.name}`} title="Delete" onClick={() => setConfirming(true)}>
+        <Icon name="trash" />
       </button>
     </div>
   );

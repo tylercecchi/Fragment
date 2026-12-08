@@ -4178,3 +4178,39 @@ body { letter-spacing: -0.003em; }
 .screens-group-count { font-weight: 500; color: var(--text-3); margin-left: 2px; }
 .screens-none { margin: 4px 2px; }
 .screen-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius); }
+
+/* No screens yet: one large "New" card, the panel's only content. */
+.screens-first { display: grid; gap: 8px; width: 160px; text-decoration: none; color: inherit; }
+.screens-panel.desktop .screens-first { width: 220px; }
+.screens-first .screen-card-name { font-size: 13.5px; color: var(--text-2); }
+.screens-first:hover .screen-card-name { color: var(--text); }
+
+/* The goal fields (project, thread) read at the context's body size. */
+.rail-goal textarea, .rail-goal .input, .margin-section textarea.designer { font-size: 13.5px; line-height: 1.45; }
+
+/* Deleting a project, behind its pencil: a quiet link, then a one-line confirm. */
+.project-menu-edit { flex-wrap: wrap; }
+.project-delete { font-size: 12.5px; }
+.project-delete-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%; font-size: 12.5px; color: var(--text-2); }
+
+/* Bookmarks: a floating sidebar on the right, a card clear of the page's edges. */
+.flyout.shelf {
+  top: calc(var(--app-header) + 10px); right: 10px; bottom: 10px; width: min(400px, calc(100vw - 20px)); z-index: 55;
+  border: 1px solid var(--border); border-radius: var(--radius-xl); box-shadow: 0 24px 60px -12px rgba(15, 17, 21, 0.22), 0 2px 8px rgba(15, 17, 21, 0.06);
+  overflow: hidden; animation: shelf-in 220ms cubic-bezier(.2, .8, .3, 1);
+}
+.flyout.shelf .flyout-head { border-bottom: 1px solid var(--hairline); padding: 14px 12px 12px 18px; }
+.flyout.shelf .flyout-body { padding: 4px 18px 20px; }
+@keyframes shelf-in { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .flyout.shelf { animation: none; } }
+
+/* No screens yet: New screen and New flow as two large cards. */
+.screens-first-row { display: flex; gap: 12px; }
+.new-menu-list a strong { font-size: 13.5px; font-weight: 600; }
+/* Rename and delete, side by side at the row's end (shown on hover, like the pencil was). */
+.project-menu-row .project-menu-rename { right: 32px; }
+.project-menu-row .project-menu-delete { right: 4px; }
+.project-menu-row .project-menu-item { padding-right: 64px; }
+.project-menu-delete:hover { color: var(--negative); }
+.project-delete-confirm { display: grid; gap: 8px; padding: 8px 10px; border-radius: var(--radius-s); background: var(--subtle); font-size: 13px; color: var(--text); }
+.project-delete-actions { display: flex; align-items: center; gap: 10px; }
