@@ -1,0 +1,3 @@
+The designer wants to break the design of the **{{screen}}** screen into tasks, worked through in order. Each task is worked in rounds of options; when it's done, what it settled carries into the next, and the last task arrives at the finished design.
+
+Suggest three to five tasks, in order. Each is one sentence naming one part of the design problem to settle, in the designer's terms: what leads, how something behaves, how the screen is organised, a state it has to handle. Order them so each builds on what came before: the deciding questions first, the composition last. Draw them from the notes, the goals in `<thread_goals>`, and the open tensions; don't suggest anything the notes give no reason for. Don't repeat anything in `<already>`.

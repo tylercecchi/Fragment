@@ -1,0 +1,3 @@
+The designer wants concrete ways the concept "{{name}}" could show up on a screen of this product. The concept's notes and the designer's summary of it are above. `<existing>` lists manifestations already proposed or dismissed.
+
+Propose between three and five manifestations. Each is one sentence naming a specific, visible design move and what it does for the concept, such as "Restraint: one number on the screen, with everything else a tap away". Cover different dimensions, such as density, motion, color, tone of the copy, and what is hidden. Make them different enough that choosing between them is a real choice. Don't repeat anything in `<existing>`.

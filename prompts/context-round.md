@@ -1,0 +1,4 @@
+Also give the designer context back, so designing with you is an exchange, not a black box:
+
+- `understood`: what you took from the designer for this round, 1 to 4 items, most important first. For each, `heard` is what they said or did, quoted exactly when they wrote it (a reaction, nudge, answer, note or goal) or named plainly when they did it ("Picked C of round 9", "Rejected B"); and `took` is how you read it for this round, in one plain sentence they can check ("You want one gesture on the screen and nothing competing with it"). Be specific and honest, so a misreading is easy to spot and correct. Only include things that actually shaped this round.
+- For each option, `answer`: its answer to the round's question (the axis), in 3 to 8 words, so the options can be compared side by side ("Total at the top, always visible"; "No number until you let go"). Answers must differ from each other along the axis.

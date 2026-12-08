@@ -1,0 +1,106 @@
+import { useEffect, useState, type ReactNode } from "react";
+import type { Note, Reaction, Round, ScreenDetail, UsedManifestation } from "../shared/types";
+
+export const letter = (position: number) => String.fromCharCode(65 + position);
+export const isActive = (round: Round) => round.status === "interpreting" || round.status === "drawing";
+
+/** Counts up while mounted. Long waits feel shorter when something visibly moves. */
+export function Elapsed() {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => setSeconds((s) => s + 1), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return <span className="elapsed">{seconds}s</span>;
+}
+
+export function formatMs(ms: number): string {
+  const seconds = Math.round(ms / 1000);
+  return seconds < 90 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+}
+
+/** Names a draft the way the sheets show it: "B of round 2". */
+export function draftName(detail: ScreenDetail, draftId: string): string {
+  for (const round of detail.rounds) {
+    const draft = round.drafts.find((d) => d.id === draftId);
+    if (draft) {
+      const position = round.interpretations.find((i) => i.id === draft.interpretationId)?.position ?? 0;
+      return `${letter(position)} of round ${round.number}`;
+    }
+  }
+  return "a draft";
+}
+
+export function findDraft(detail: ScreenDetail, draftId: string) {
+  for (const round of detail.rounds) {
+    const draft = round.drafts.find((d) => d.id === draftId);
+    if (draft) return { round, draft, interpretation: round.interpretations.find((i) => i.id === draft.interpretationId)! };
+  }
+  return null;
+}
+
+/** Every reaction on the screen, including the nudges and mixes that started rounds. */
+export function allReactions(detail: ScreenDetail): Map<string, Reaction> {
+  const map = new Map<string, Reaction>();
+  for (const round of detail.rounds) {
+    for (const r of round.reactions) map.set(r.id, r);
+    if (round.triggerReaction) map.set(round.triggerReaction.id, round.triggerReaction);
+  }
+  return map;
+}
+
+/** The last part of an element path is what a designer recognises. */
+export function shortPath(path: string | null): string {
+  if (!path) return "";
+  const parts = path.split(" > ").filter((p) => !/^(html|body)\b/.test(p));
+  return (parts.length ? parts : ["the page"]).slice(-2).join(" › ");
+}
+
+/** A short verbatim excerpt of a note's words, for places that point back to it. */
+export function excerpt(note: Note, length = 90): string {
+  if (note.kind === "inspiration") return `Inspiration: ${note.breakdown?.of ?? "an image"}`;
+  const text = note.text.trim();
+  const prefix = note.kind === "summary" ? "Summary: " : "";
+  if (!text && note.fromTangent) return `Kept tangent: ${note.fromTangent.text.length > length ? `${note.fromTangent.text.slice(0, length).trimEnd()}…` : note.fromTangent.text}`;
+  if (!text) return note.attachments.length ? `${prefix}(image)` : `${prefix}(empty)`;
+  return prefix + (text.length > length ? `${text.slice(0, length).trimEnd()}…` : text);
+}
+
+/** Which of the designer's concepts a draft says it shows, and how. */
+export function Manifests({ items, after }: { items: UsedManifestation[]; after?: (m: UsedManifestation) => ReactNode }) {
+  if (items.length === 0) return null;
+  return (
+    <ul className="manifests" aria-label="Concepts it shows">
+      {items.map((m) => (
+        <li key={m.id}>
+          <span><span className="manifests-concept designer">{m.conceptName}</span> {m.description}</span>
+          {after?.(m)}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** The round being worked on: the newest that isn't a provocation. Older rounds are gone back to. */
+export function currentRoundId(detail: ScreenDetail): string | undefined {
+  return detail.rounds.find((r) => r.trigger !== "tangent")?.id;
+}
+
+/** A draft's short name, round first: "17A". */
+export function shortDraftName(detail: ScreenDetail, draftId: string): string {
+  const found = findDraft(detail, draftId);
+  return found ? `${found.round.number}${letter(found.interpretation?.position ?? 0)}` : "a draft";
+}
+
+/**
+ * Words that say the model is working, with light sweeping through them. Use it for anything
+ * that waits on the model, so waiting always looks the same.
+ */
+export function Thinking({ children }: { children: React.ReactNode }) {
+  return <span className="thinking">{children}</span>;
+}
+
+/** Lower-cases a goal's first word when it reads on from "Round N explores" or "Exploring", like "how" or "what". */
+export function leadIn(goal: string): string {
+  return /^(How|What|Where|Which|Whether|Why|When|Who|The|A|An)\b/.test(goal) ? goal[0]!.toLowerCase() + goal.slice(1) : `“${goal}”`;
+}

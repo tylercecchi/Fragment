@@ -1,0 +1,9 @@
+node_modules
+dist
+data
+.env
+.DS_Store
+
+# Kept on this Mac, not published
+Design Notes Tool — Build Spec.md
+docs/
