@@ -4129,3 +4129,16 @@ body { letter-spacing: -0.003em; }
 /* What changed since the set, at the very foot of the Harness, on a light panel. */
 .approach > .defaults-edited { margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: rgba(15, 17, 21, 0.04); }
 .thread-rail .approach > .defaults-edited { border-top: 0; }
+
+/* The selected parti's frame: one outline that slides between the partis as the selection changes. */
+.round-top .round-question-set .draft-tabs { position: relative; }
+.tab-frame {
+  position: absolute; left: 0; top: 0; z-index: 1; pointer-events: none; opacity: 0;
+  border: 1px solid var(--border-strong); border-radius: 10px;
+  transition: transform 320ms cubic-bezier(.3, .8, .25, 1), width 320ms cubic-bezier(.3, .8, .25, 1), height 320ms cubic-bezier(.3, .8, .25, 1), opacity 160ms;
+}
+@media (prefers-reduced-motion: reduce) { .tab-frame { transition: none; } }
+/* The tabs' own outlines give way to it. */
+.round-top .round-question-set .draft-tab.is-parti-tab .tab-thumb,
+.round-top .round-question-set .draft-tab.is-parti-tab.is-selected .tab-thumb { border-color: transparent; }
+.round-top .round-question-set .draft-tab.is-parti-tab:not(.is-selected):hover .tab-thumb { border-color: var(--border); }

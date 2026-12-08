@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, type CSSProperties } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, type CSSProperties } from "react";
 import { designTitle, type Interpretation, type Round, type ScreenDetail } from "../shared/types";
 import { request, useAction } from "./api";
 import { DraftDetails, DraftTab, FocusDesign, ScreenSkeleton, SourceNotes } from "./Draft";
@@ -41,6 +41,32 @@ export function RoundSheet({ round, focusDraftId, latestNumber, onBackToLatest }
   const head = useRef<HTMLElement>(null);
   const top = useRef<HTMLDivElement>(null);
   const section = useRef<HTMLElement>(null);
+
+  // The frame sits over the selected parti's sketch, and slides there when another is chosen.
+  const frame = useRef<HTMLSpanElement>(null);
+  const placed = useRef(false);
+  useLayoutEffect(() => {
+    const row = tabs.current;
+    const box = frame.current;
+    if (!row || !box) return;
+    const place = () => {
+      const thumb = row.querySelector<HTMLElement>('[role="tab"][aria-selected="true"] .tab-thumb');
+      if (!thumb) { box.style.opacity = "0"; return; }
+      const r = row.getBoundingClientRect();
+      const t = thumb.getBoundingClientRect();
+      // The first placement doesn't slide in from nowhere.
+      if (!placed.current) box.style.transition = "none";
+      box.style.opacity = "1";
+      box.style.width = `${t.width}px`;
+      box.style.height = `${t.height}px`;
+      box.style.transform = `translate(${t.left - r.left - row.clientLeft}px, ${t.top - r.top - row.clientTop}px)`;
+      if (!placed.current) { void box.offsetWidth; box.style.transition = ""; placed.current = true; }
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, [focusId, items.length]);
 
   const move = (by: number) => {
     const next = items[focusedIndex + by];
@@ -108,6 +134,8 @@ export function RoundSheet({ round, focusDraftId, latestNumber, onBackToLatest }
           <DraftTab key={draft.id} round={round} draft={draft} interpretation={interpretation}
             selected={draft.id === focused.draft.id} onSelect={() => setFocusId(draft.id)} />
         ))}
+        {/* One frame for the selected parti, sliding to whichever is chosen. */}
+        <span ref={frame} className="tab-frame" aria-hidden="true" />
       </div>
       {/* None of these is close: a way forward that doesn't need a pick. Only on the round being worked. */}
       {round.id === currentRoundId(detail) && round.status === "done" && round.trigger !== "process" && !detail.autopilot?.status?.startsWith("running") && (
