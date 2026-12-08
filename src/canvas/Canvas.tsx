@@ -764,7 +764,7 @@ function CanvasInner({ projectId, focusNoteId, threads, screens: screenList, onT
           fitViewOptions={{ padding: 0.2, maxZoom: 1 }}
           attributionPosition="bottom-right"
         >
-          <Background variant={BackgroundVariant.Dots} gap={22} size={2.2} color="#a7adb7" />
+          <Background variant={BackgroundVariant.Dots} gap={22} size={1.6} color="#c9cdd4" />
           {data && soloNode && soloTarget && soloNode !== editingId && !soloIsInspiration && (
             <NodeToolbar nodeId={soloNode} isVisible position={Position.Bottom} offset={8} className="nodrag nopan nowheel">
               <div className="canvas-menu">

@@ -123,7 +123,13 @@ api.use("*", async (c, next) => {
 api.get("/", (c) => c.json(getProject(c.var.db)));
 
 api.patch("/", async (c) => {
-  const { flow, goal, fidelity, name } = await c.req.json<{ flow?: Flow; goal?: string; fidelity?: string; name?: string }>();
+  const { flow, goal, fidelity, name, device } = await c.req.json<{ flow?: Flow; goal?: string; fidelity?: string; name?: string; device?: string }>();
+  // Mobile or desktop can change only before the first screen: every design after is drawn at its size.
+  if (device !== undefined) {
+    if (device !== "mobile" && device !== "desktop") return c.json({ error: "Pick mobile or desktop." }, 400);
+    if ((c.var.db.prepare(`SELECT COUNT(*) n FROM screens`).get() as Row).n > 0) return c.json({ error: "Designs are already drawn at this size, so it can't change now." }, 400);
+    c.var.db.prepare(`UPDATE project SET device=?`).run(device);
+  }
   if (name !== undefined) {
     const clean = String(name).trim().slice(0, 120);
     if (!clean) return c.json({ error: "Give the project a name." }, 400);

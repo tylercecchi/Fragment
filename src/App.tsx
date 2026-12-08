@@ -1,7 +1,7 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import type { Project } from "../shared/types";
-import { useHashRoute, useResource } from "./api";
-import { LAST_PROJECT, openNewProject } from "./newProjectEvent";
+import { request, useHashRoute, useResource } from "./api";
+import { LAST_PROJECT, PROJECT_CREATED } from "./newProjectEvent";
 import { ProjectView } from "./ProjectView";
 import { AppHeader } from "./AppHeader";
 
@@ -45,26 +45,25 @@ function Routes() {
 
 /**
  * Home: the project list lives in the header's switcher and settings in the account menu, so home
- * returns to the project you were last in. With no projects yet, it welcomes you and starts one.
+ * returns to the project you were last in. With no projects yet, it makes one, "Untitled project",
+ * and opens it: naming it is optional (rename it from the header), so there's nothing to fill in first.
  */
+let firstProject: Promise<Project> | null = null;
 function Home({ navigate }: { navigate: (path: string) => void }) {
   const { data: projects, error } = useResource<Project[]>("/api/projects");
+  const [failed, setFailed] = useState<string | null>(null);
   useEffect(() => {
-    if (!projects || projects.length === 0) return;
+    if (!projects) return;
+    if (projects.length === 0) {
+      // Once, even if this runs twice.
+      firstProject ??= request<Project>("/api/projects", "POST", { name: "Untitled project", device: "mobile" });
+      firstProject.then((p) => { window.dispatchEvent(new Event(PROJECT_CREATED)); navigate(`/p/${p.id}`); }, (e: Error) => { firstProject = null; setFailed(e.message); });
+      return;
+    }
     const last = localStorage.getItem(LAST_PROJECT);
     const target = projects.find((p) => p.id === last) ?? projects[0]!;
     navigate(`/p/${target.id}`);
   }, [projects, navigate]);
-  if (error) return <main className="home"><p className="error">{error}</p></main>;
-  if (!projects || projects.length > 0) return null;
-  return (
-    <main className="home welcome">
-      <h1 className="wordmark">Fragment</h1>
-      <p className="home-line">Write what you mean. Make a screen from it. Judge the drafts.</p>
-      <div className="welcome-actions">
-        <button className="button primary" onClick={openNewProject}>New project</button>
-      </div>
-      <p className="hint">Rounds run on your Claude plan through Claude Code, or on API credits. Choose which, and the model, in the account menu at the top right.</p>
-    </main>
-  );
+  if (error || failed) return <main className="home"><p className="error">{error ?? failed}</p></main>;
+  return null;
 }

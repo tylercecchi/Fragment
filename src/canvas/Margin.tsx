@@ -32,6 +32,7 @@ export function Margin(props: MarginProps) {
           <Icon name="panel" />
         </button>
       </header>
+      <ProjectDevice base={base} />
       <ProjectGoal base={base} />
       {frame && <ManifestationPanel concept={frame} base={base} onChanged={props.onChanged} />}
 
@@ -58,6 +59,37 @@ export function Margin(props: MarginProps) {
         <button className="button" onClick={props.onArrange}>Arrange by connections</button>
       </section>
     </aside>
+  );
+}
+
+/** Mobile or desktop: what every screen is drawn for. Settled once the first screen exists. */
+function ProjectDevice({ base }: { base: string }) {
+  const project = useResource<Project>(base);
+  const screens = useResource<unknown[]>(`${base}/screens`);
+  const action = useAction();
+  const device = project.data?.device;
+  const locked = (screens.data?.length ?? 0) > 0;
+  const choose = (next: "mobile" | "desktop") => {
+    if (next === device || locked) return;
+    void action.run(async () => { await request(base, "PATCH", { device: next }); await project.reload(); });
+  };
+  if (!device) return null;
+  return (
+    <section className="margin-section" aria-label="Designs for">
+      <fieldset className="segmented">
+        <legend title={locked ? "Every design here is drawn at this size, so it's settled." : "What every screen in this project is drawn for. You can change it until the first screen."}>Designs for</legend>
+        <div className="segmented-track">
+          {(["mobile", "desktop"] as const).map((d) => (
+            <label key={d} className={locked && d !== device ? "is-disabled" : ""}>
+              <input type="radio" name="project-device" checked={device === d} disabled={locked || action.busy} onChange={() => choose(d)} />
+              <span>{d === "mobile" ? "Mobile" : "Desktop"}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      {locked && <p className="hint">Settled: screens are already drawn at this size.</p>}
+      {action.error && <p className="error">{action.error}</p>}
+    </section>
   );
 }
 

@@ -102,7 +102,7 @@ export function ProjectView({ projectId, view: route, screenId: routeScreen, dra
         <div className="toolbar-tabs">
           <a href={`#/p/${projectId}`} className="tab" aria-current={view === "canvas" ? "page" : undefined}>
             <Icon name="canvas" />
-            Canvas
+            <span className="tab-label">Canvas</span>
           </a>
           <ScreensMenu projectId={projectId} screens={screens.data ?? []} currentId={view === "screen" ? screenId : null} device={project.data.device} />
         </div>
@@ -113,7 +113,7 @@ export function ProjectView({ projectId, view: route, screenId: routeScreen, dra
         </button>
         <a href={`#/p/${projectId}/export`} className="tab" aria-current={view === "export" ? "page" : undefined} title="A folder a coding agent can build a working prototype from">
           <Icon name="handoff" />
-          Hand off
+          <span className="tab-label">Hand off</span>
         </a>
         <NewMenu projectId={projectId} current={calling} />
       </nav>

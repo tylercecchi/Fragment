@@ -4142,3 +4142,39 @@ body { letter-spacing: -0.003em; }
 .round-top .round-question-set .draft-tab.is-parti-tab .tab-thumb,
 .round-top .round-question-set .draft-tab.is-parti-tab.is-selected .tab-thumb { border-color: transparent; }
 .round-top .round-question-set .draft-tab.is-parti-tab:not(.is-selected):hover .tab-thumb { border-color: var(--border); }
+
+/* Canvas Settings: the project goal runs the width of its column. */
+.margin-section .field { display: grid; width: 100%; }
+.margin-section .field textarea { width: 100%; box-sizing: border-box; }
+
+/* The toolbar's current view: the dot sits centred under the word itself, not the whole button. */
+.toolbar .tab[aria-current="page"]::after, .toolbar .tab.is-current::after { content: none; }
+.toolbar .tab .tab-label { position: relative; }
+.toolbar .tab[aria-current="page"] .tab-label::after, .toolbar .tab.is-current .tab-label::after {
+  content: ""; position: absolute; left: 50%; bottom: -6px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--accent);
+}
+
+/* The screens panel: making a screen is the whole panel before there are any, a quiet footer after. */
+.screens-new { display: flex; align-items: center; gap: 16px; padding: 10px 4px 2px; margin-top: 8px; border-top: 1px solid var(--hairline); }
+.screens-new.is-only { display: grid; gap: 8px; justify-items: start; margin-top: 0; padding: 4px; border-top: 0; }
+.screens-new.is-only .hint { margin: 0 0 2px; }
+.screens-new-link { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--text-2); text-decoration: none; }
+.screens-new-link:hover { color: var(--text); }
+.screens-new-link .icon { width: 14px; height: 14px; }
+.screens-panel:has(.screens-new.is-only) { width: auto; min-width: 240px; }
+/* The panel fits its screens (up to four across), so one or two screens don't leave a wide empty space. */
+.screens-panel { width: max-content; max-width: min(820px, calc(100vw - 48px)); }
+.screens-grid { grid-template-columns: repeat(var(--cols, 4), 132px); }
+.screens-panel.desktop .screens-grid { grid-template-columns: repeat(var(--cols, 4), 180px); }
+
+/* Many screens: the panel is a column. A filter on top (past 8), the screens scrolling in the middle
+   (grouped into Screens and Flows when there are both), and New screen / New flow pinned at the foot. */
+.screens-panel { display: flex; flex-direction: column; overflow: hidden; }
+.screens-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: grid; gap: 14px; margin: -4px; padding: 4px; }
+.screens-new { flex: none; }
+.screens-filter { flex: none; margin-bottom: 12px; font-size: 13.5px; }
+.screens-group { display: grid; gap: 8px; }
+.screens-group-title { font-size: 12.5px; font-weight: 600; color: var(--text-3); }
+.screens-group-count { font-weight: 500; color: var(--text-3); margin-left: 2px; }
+.screens-none { margin: 4px 2px; }
+.screen-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius); }
