@@ -4214,3 +4214,13 @@ body { letter-spacing: -0.003em; }
 .project-menu-delete:hover { color: var(--negative); }
 .project-delete-confirm { display: grid; gap: 8px; padding: 8px 10px; border-radius: var(--radius-s); background: var(--subtle); font-size: 13px; color: var(--text); }
 .project-delete-actions { display: flex; align-items: center; gap: 10px; }
+
+/* The delete toast's countdown: a small ring that empties over the toast's 6 seconds; full while held. */
+.toast-timer { flex: none; width: 16px; height: 16px; transform: rotate(-90deg); }
+.toast-timer circle { fill: none; stroke-width: 2; }
+.toast-timer-track { stroke: var(--border); }
+.toast-timer-ring { stroke: var(--text-2); stroke-linecap: round; stroke-dasharray: 37.7; stroke-dashoffset: 0; animation: toast-timer 6s linear forwards; }
+.toast-timer.is-held .toast-timer-ring { animation: none; stroke-dashoffset: 0; }
+@keyframes toast-timer { to { stroke-dashoffset: 37.7; } }
+@media (prefers-reduced-motion: reduce) { .toast-timer-ring { animation: none; } }
+.undo-bar { align-items: center; gap: 8px; }

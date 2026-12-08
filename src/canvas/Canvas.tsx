@@ -60,6 +60,16 @@ function CanvasInner({ projectId, focusNoteId, threads, screens: screenList, onT
   const [pending, setPending] = useState<{ from: Endpoint; to: Endpoint } | null>(null);
   const [preview, setPreview] = useState<{ message: string; snapshot: Snapshot } | null>(null);
   const [deleted, setDeleted] = useState<{ notes: string[]; concepts: string[] } | null>(null);
+  // The "Deleted. Undo" toast goes after a few seconds (each new delete restarts the count); hovering it holds it.
+  const [holdToast, setHoldToast] = useState(false);
+  // Restarts the ring's countdown with the timer (a new delete, or the pointer leaving the toast).
+  const [toastRun, setToastRun] = useState(0);
+  useEffect(() => { if (deleted && !holdToast) setToastRun((n) => n + 1); }, [deleted, holdToast]);
+  useEffect(() => {
+    if (!deleted || holdToast) return;
+    const t = window.setTimeout(() => setDeleted(null), 6000);
+    return () => window.clearTimeout(t);
+  }, [deleted, holdToast]);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -780,10 +790,15 @@ function CanvasInner({ projectId, focusNoteId, threads, screens: screenList, onT
             </Panel>
           )}
           {(deleted || problem) && (
-            <Panel position="bottom-right" className="canvas-bar floating undo-bar">
+            <Panel position="bottom-right" className="canvas-bar floating undo-bar"
+              onMouseEnter={() => setHoldToast(true)} onMouseLeave={() => setHoldToast(false)}>
               {problem && <span className="error">{problem}</span>}
               {deleted && (
                 <>
+                  <svg key={toastRun} className={`toast-timer ${holdToast ? "is-held" : ""}`} viewBox="0 0 16 16" aria-hidden="true">
+                    <circle cx="8" cy="8" r="6" className="toast-timer-track" />
+                    <circle cx="8" cy="8" r="6" className="toast-timer-ring" />
+                  </svg>
                   <span>Deleted.</span>
                   <button className="link" onClick={() => void undoDelete()}>Undo</button>
                 </>
