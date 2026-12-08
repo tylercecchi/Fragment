@@ -13,7 +13,7 @@ import { recipeFor } from "./recipe.js";
 import { resolveSources } from "./sources.js";
 import { listThreads, notesForNextRound, threadFidelity } from "./threads.js";
 import { zip } from "./zip.js";
-import { isStructural, type Fidelity, type Tradeoff } from "../shared/types.js";
+import { designTitle, isStructural, type Fidelity, type Tradeoff } from "../shared/types.js";
 
 /**
  * Handing off to a coding agent. The designer chooses screens and flows, each with a thread.
@@ -98,7 +98,7 @@ export function exportCandidates(db: Database.Database, projectId: string): Expo
     const threads = listThreads(db, false, s.id).map((t) => {
       const last = db.prepare(`SELECT MAX(created_at) at FROM rounds WHERE screen_id=? AND thread_id=?`).get(s.id, t.id) as Row;
       const pick = latestPick(db, s.id, t.id);
-      return { id: t.id, name: t.name, builds: pick ? `${letter(pick.position)} of round ${pick.number}` : null, lastActive: (last.at as string | null) ?? null };
+      return { id: t.id, name: t.name, builds: pick ? `“${designTitle(pick.label, pick.i_answer, 40)}”, round ${pick.number}` : null, lastActive: (last.at as string | null) ?? null };
     });
     const recent = [...threads].filter((t) => t.lastActive).sort((a, b) => (b.lastActive! > a.lastActive! ? 1 : -1))[0];
     const thumb = (recent && latestPick(db, s.id, recent.id)?.screenshot) as string | undefined;
@@ -112,7 +112,7 @@ export function exportCandidates(db: Database.Database, projectId: string): Expo
 /** The latest Closest in a thread, the designer's or Autopilot's. */
 function latestPick(db: Database.Database, screenId: string, threadId: string): Row | undefined {
   return db.prepare(
-    `SELECT drafts.*, interpretations.position, interpretations.label, interpretations.rationale, interpretations.source isource,
+    `SELECT drafts.*, interpretations.position, interpretations.label, interpretations.answer i_answer, interpretations.rationale, interpretations.source isource,
             rounds.number, reactions.by picked_by, reactions.text pick_text
      FROM reactions JOIN drafts ON drafts.id = reactions.draft_id JOIN rounds ON rounds.id = drafts.round_id
      JOIN interpretations ON interpretations.id = drafts.interpretation_id
@@ -181,7 +181,7 @@ function collect(db: Database.Database, projectId: string, items: ExportItem[]):
     }
 
     const toDesign = (d: Row, file: string): Design => ({
-      draftId: d.id, name: `${letter(d.position)} of round ${d.number}`, round: d.number, label: d.label, rationale: d.rationale,
+      draftId: d.id, name: `“${designTitle(d.label, d.i_answer, 48)}”, round ${d.number}`, round: d.number, label: d.label, rationale: d.rationale,
       rationaleWho: d.isource === "designer" ? "designer" : "model",
       parti: d.parti ? (JSON.parse(d.parti) as { idea: string }).idea : null, grid: d.grid ?? null,
       interactions: d.interactions ? JSON.parse(d.interactions) : [], tradeoffs: tradeoffsOf(d), sources: resolveSources(db, d.sources ?? null),
@@ -192,7 +192,7 @@ function collect(db: Database.Database, projectId: string, items: ExportItem[]):
     const latest = rounds.at(-1);
     const candidates = !pick && latest
       ? (db.prepare(
-          `SELECT drafts.*, interpretations.position, interpretations.label, interpretations.rationale, interpretations.source isource, ? number
+          `SELECT drafts.*, interpretations.position, interpretations.label, interpretations.answer i_answer, interpretations.rationale, interpretations.source isource, ? number
            FROM drafts JOIN interpretations ON interpretations.id = drafts.interpretation_id WHERE drafts.round_id=? AND drafts.status='ready' ORDER BY interpretations.position`,
         ).all(latest.number, latest.id) as Row[]).map((d) => toDesign(d, `${folder}/candidate-${letter(d.position)}`))
       : [];

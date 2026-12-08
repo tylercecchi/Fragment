@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { PICK_CHANGED } from "./Bookmarks";
-import { FRAMES, type Draft, type TradeoffVerdict, type DraftSources, type Interpretation, type Note, type ProcessPart, type Reaction, type Round, type SourceKind } from "../shared/types";
+import { designTitle, FRAMES, type Draft, type TradeoffVerdict, type DraftSources, type Interpretation, type Note, type ProcessPart, type Reaction, type Round, type SourceKind } from "../shared/types";
 import { request, useAction } from "./api";
 import { DraftIframe, Frame, LiveDesign } from "./Frame";
 import { Icon } from "./icons";
@@ -217,7 +217,7 @@ export function FocusDesign({ round, draft, interpretation }: { round: Round; dr
   const { project, base, reload, openDraft, detail } = useScreen();
   const isFlow = detail.screen.kind === "flow";
   const retry = useAction();
-  const name = letter(interpretation.position);
+  const name = `“${designTitle(interpretation.label, interpretation.answer, 28)}”`;
   const marks = draftMarks(round, draft.id);
   const frame = FRAMES[project.device];
   const title = `Draft ${name}: ${interpretation.label}`;
@@ -306,7 +306,7 @@ export function DraftTab({ round, draft, interpretation, selected, onSelect }: {
   const status = draft.status === "drawing" ? "Drawing" : draft.status === "failed" ? "Couldn’t draw it" : null;
   return (
     <button role="tab" aria-selected={selected} tabIndex={selected ? 0 : -1} onClick={onSelect}
-      aria-label={[round.trigger !== "process" ? letter(interpretation.position) : "", interpretation.answer ?? interpretation.label,
+      aria-label={[interpretation.answer ?? interpretation.label,
         marks.picked ? (marks.agentPick ? "the agent's pick" : "Closest") : "", marks.rejection ? "rejected" : "", draft.bookmarked ? "bookmarked" : "", status ?? ""].filter(Boolean).join(", ")}
       title={[interpretation.answer ?? interpretation.label, draft.parti?.idea, interpretation.exaggerated ? "Exaggerated on purpose" : ""].filter(Boolean).join("\n")}
       className={`draft-tab is-parti-tab ${selected ? "is-selected" : ""} ${marks.picked ? "is-picked" : ""} ${marks.rejection ? "is-rejected" : ""} ${isFlow ? "is-flow" : ""}`}>
@@ -339,7 +339,7 @@ export function DraftDetails({ round, draft, interpretation, compact, part = "al
   const [panel, setPanel] = useState<Panel>(null);
   const [panelText, setPanelText] = useState("");
   const action = useAction();
-  const name = letter(interpretation.position);
+  const name = `“${designTitle(interpretation.label, interpretation.answer, 28)}”`;
   const marks = draftMarks(round, draft.id);
   const reactions = round.reactions.filter((r) => r.draftId === draft.id && r.kind !== "pick");
   const [nudges, setNudges] = usePendingNudges(draft.id);
@@ -572,7 +572,7 @@ export function DraftDetails({ round, draft, interpretation, compact, part = "al
       {/* Beside its tab, the design's name is already in view; the full-size view shows it. */}
       <header className={`details-head ${compact ? "" : "sr-only"}`}>
         <h3>
-          {round.trigger !== "process" && <span className="frame-letter">{name}</span>} {interpretation.label}
+          {interpretation.label}
         </h3>
         {interpretation.exaggerated && <p className="exaggerated">{round.trigger === "process" ? "The agent’s wildcard" : "Exaggerated on purpose"}</p>}
       </header>

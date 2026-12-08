@@ -141,7 +141,7 @@ export function FullSize({ draftId, onMove, onClose }: { draftId: string; onMove
   const shown = drag?.region ?? selection?.region ?? null;
 
   return (
-    <dialog ref={dialog} className="fullsize" onClose={onClose} aria-label={`Draft ${letter(current.interpretation.position)}`}>
+    <dialog ref={dialog} className="fullsize" onClose={onClose} aria-label={current.interpretation.answer ?? current.interpretation.label}>
       <div
         ref={setStage}
         className="fullsize-scroll"
@@ -157,7 +157,7 @@ export function FullSize({ draftId, onMove, onClose }: { draftId: string; onMove
             <DraftIframe
               key={current.draft.id}
               url={current.draft.htmlUrl!}
-              title={`Draft ${letter(current.interpretation.position)}: ${current.interpretation.label}`}
+              title={current.interpretation.answer ?? current.interpretation.label}
               style={{ height }}
             />
             {!strip && height > frame.height && (

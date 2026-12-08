@@ -156,3 +156,54 @@ test("none close: a round is drawn again, keeping its question, steered away fro
   assert.ok(asked.length > 0, "the model is told none were close");
   assert.ok(asked.some((r) => r.includes(first.interpretations[0]!.label) && r.includes("nothing feels like cash")), "and which designs, and what's missing");
 });
+
+test("defaults library: Fragment's set, sets of your own, using one with undo, and what new threads start with", async () => {
+  const { base, d } = await screenWithRound("Library");
+  const thread = d.rounds[0]!.threadId;
+  type Item = { id: string; kind: string; text: string; source: string; screenId: string | null };
+  type Lib = { sets: { id: string; name: string; count: number; builtIn: boolean }[]; startWith: string; current: { id: string; name: string; edited: boolean; changedIds: string[]; removed: number } | null };
+  const recipe = (t = thread) => call<Item[]>(`${base}/threads/${t}/recipe`);
+  const lib = (t = thread) => call<Lib>(`${base}/defaults-library?thread=${t}`);
+
+  const start = await recipe();
+  let now = await lib();
+  assert.deepEqual(now.sets.map((s) => s.name), ["Fragment’s defaults"]);
+  assert.deepEqual(now.current, { id: "fragment", name: "Fragment’s defaults", edited: false, changedIds: [], removed: 0 }, "a thread starts on Fragment's set");
+
+  // Change the thread: it's now edited from Fragment's.
+  await call(`${base}/recipe/${start.find((i) => i.text.startsWith("Cream"))!.id}`, "DELETE");
+  const added = await call<Item>(`${base}/threads/${thread}/recipe`, "POST", { kind: "rule", text: "Money is always in the user's currency", polarity: "do" });
+  const edited = (await lib()).current!;
+  assert.equal(edited.edited, true);
+  assert.deepEqual(edited.changedIds, [added.id], "the new rule is marked");
+  assert.equal(edited.removed, 1, "and the removed default counted");
+
+  // Save it as a set of your own; the thread is now on it, unedited.
+  now = await call<Lib>(`${base}/threads/${thread}/defaults-sets`, "POST", { name: "Calm fintech" });
+  const calm = now.sets.find((s) => s.name === "Calm fintech")!;
+  assert.equal(calm.count, start.length);
+  assert.deepEqual(now.current, { id: calm.id, name: "Calm fintech", edited: false, changedIds: [], removed: 0 });
+
+  // Use Fragment's on it, then undo.
+  const used = await call<{ before: unknown[]; priorSet: string }>(`${base}/threads/${thread}/defaults-sets/fragment/use`, "POST");
+  assert.ok((await recipe()).some((i) => i.text.startsWith("Cream")) && !(await recipe()).some((i) => i.kind === "rule"));
+  assert.equal((await lib()).current!.id, "fragment");
+  await call(`${base}/threads/${thread}/defaults-sets/undo`, "POST", { items: used.before, priorSet: used.priorSet });
+  assert.ok((await recipe()).some((i) => i.kind === "rule"), "undo puts the rule back");
+  assert.equal((await lib()).current!.id, calm.id);
+
+  // New threads start with the chosen set.
+  await call(`${base}/defaults-sets/${calm.id}/start-with`, "POST");
+  const fresh = await call<{ id: string }>(`${base}/threads`, "POST", { screenId: d.screen.id, name: "Second", statement: "Another way" });
+  const seeded = await recipe(fresh.id);
+  assert.ok(seeded.some((i) => i.kind === "rule" && i.source === "mine"));
+  assert.equal((await lib(fresh.id)).current!.id, calm.id);
+
+  // Rename, then delete: new threads go back to Fragment's.
+  now = await call<Lib>(`${base}/defaults-sets/${calm.id}`, "PATCH", { name: "Calm" });
+  assert.ok(now.sets.some((s) => s.name === "Calm"));
+  now = await call<Lib>(`${base}/defaults-sets/${calm.id}`, "DELETE");
+  assert.equal(now.startWith, "fragment");
+  const third = await call<{ id: string }>(`${base}/threads`, "POST", { screenId: d.screen.id, name: "Third", statement: "Yet another" });
+  assert.ok((await recipe(third.id)).every((i) => i.source === "default"));
+});

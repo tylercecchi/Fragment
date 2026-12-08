@@ -98,7 +98,7 @@ test("flows: made beside screens, drawn as a strip of steps, and can start from 
   // From a design: no notes needed, and the flow starts on that screen.
   const from = home.rounds[0]!.drafts[1]!;
   const summary = await call<{ name: string }>(`${base}/drafts/${from.id}/summary`);
-  assert.match(summary.name, /B of round 1/);
+  assert.match(summary.name, /“Balance hidden behind a tap”, round 1/);
   const { screen: started } = await call<ScreenDetail>(`${base}/screens`, "POST", {
     kind: "flow", name: "Send again", purpose: "Repeat a payment", includedNoteIds: [], excludedNoteIds: [], fromDraftId: from.id,
   });
@@ -178,7 +178,7 @@ test("handoff: choose screens and threads, the model drafts the brief, the desig
   const candidates = await call<ExportCandidate[]>(`${base}/export/candidates`);
   const home = candidates.find((c) => c.screenId === screenId)!;
   assert.equal(home.defaultThreadId, main.id);
-  assert.match(home.threads[0]!.builds!, /B of round 1/);
+  assert.match(home.threads[0]!.builds!, /“Balance hidden behind a tap”, round 1/);
   await assert.rejects(call(`${base}/exports`, "POST", { items: [] }), /at least one/);
 
   const started = await call<ProjectExport>(`${base}/exports`, "POST", { items: [{ screenId, threadId: main.id }] });

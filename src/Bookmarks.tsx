@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { Bookmark, Device, SavedPart, ScreenDetail, ScreenSummary, Thread } from "../shared/types";
+import { designTitle, type Bookmark, type Device, type SavedPart, type ScreenDetail, type ScreenSummary, type Thread } from "../shared/types";
 import { request, useAction, useResource } from "./api";
 import { Icon } from "./icons";
 import { letter, Manifests, shortPath, Thinking } from "./util";
@@ -48,7 +48,7 @@ function useClosest(base: string, screenId: string | null, thread: Thread | null
     const interpretation = round.interpretations.find((i) => i.id === draft.interpretationId);
     const closest: MixStart = {
       draftId: draft.id, screenId, screenName: d.screen.name,
-      letter: letter(interpretation?.position ?? 0), roundNumber: round.number, screenshotUrl: draft.screenshotUrl,
+      letter: designTitle(interpretation?.label, interpretation?.answer, 40), roundNumber: round.number, screenshotUrl: draft.screenshotUrl,
     };
     return { loaded: true, closest, screenName: d.screen.name };
   }
@@ -100,7 +100,7 @@ export function BookmarksShelf({ projectId, device, thread, onChooseThread, navi
           <div className="mix-start-row">
             {mixStart.screenshotUrl && <img className={`mix-start-thumb ${device}`} src={mixStart.screenshotUrl} alt="" />}
             <div className="mix-start-text">
-              <p><span className="frame-letter">{mixStart.letter}</span> of round {mixStart.roundNumber}</p>
+              <p>“{mixStart.letter}”, round {mixStart.roundNumber}</p>
               <p className="hint">Tick bookmarks or saved parts below, from any screen, to mix them into it.</p>
               <button className="link quiet-link" onClick={onClearMixStart}>Mix without it</button>
             </div>
@@ -132,7 +132,7 @@ export function BookmarksShelf({ projectId, device, thread, onChooseThread, navi
               <div className={`shelf-grid ${device}`}>
                 {drafts.map((b) => (
                   <article key={b.id} className={`shelf-item ${picked.drafts.includes(b.draftId) ? "picked" : ""}`}>
-                    <a className="shelf-thumb" onClick={() => open(b.threadId)} href={`#/p/${projectId}/s/${b.screenId}/d/${b.draftId}`} aria-label={`Open ${b.letter} of round ${b.roundNumber}`}>
+                    <a className="shelf-thumb" onClick={() => open(b.threadId)} href={`#/p/${projectId}/s/${b.screenId}/d/${b.draftId}`} aria-label={`Open “${b.letter}”, round ${b.roundNumber}`}>
                       {b.screenshotUrl ? <img src={b.screenshotUrl} alt="" /> : <span className="hint">No screenshot</span>}
                     </a>
                     <label className="shelf-pick">
@@ -143,7 +143,7 @@ export function BookmarksShelf({ projectId, device, thread, onChooseThread, navi
                         title={b.draftId === mixStart?.draftId ? "The mix starts from this draft." : undefined}
                         onChange={() => toggle("drafts", b.draftId)}
                       />
-                      <span><span className="frame-letter">{b.letter}</span> of round {b.roundNumber}</span>
+                      <span>Round {b.roundNumber}</span>
                     </label>
                     <p className="shelf-label">{b.label}</p>
                     {manyThreads && <p className="shelf-thread">In {b.threadName}</p>}
@@ -228,13 +228,13 @@ function PartItem({ part, base, picked, onPick, onRemoved, projectId, onOpen, sc
   useEffect(() => setNote(part.note), [part.note]);
   return (
     <article className={`part-item ${picked ? "picked" : ""}`}>
-      <a onClick={onOpen} href={`#/p/${projectId}/s/${part.screenId}/d/${part.draftId}`} aria-label={`Open ${part.letter} of round ${part.roundNumber}`}>
-        <img src={part.cropUrl} alt={`Part of ${part.letter} of round ${part.roundNumber}`} className="part-crop" />
+      <a onClick={onOpen} href={`#/p/${projectId}/s/${part.screenId}/d/${part.draftId}`} aria-label={`Open “${part.letter}”, round ${part.roundNumber}`}>
+        <img src={part.cropUrl} alt={`Part of “${part.letter}”, round ${part.roundNumber}`} className="part-crop" />
       </a>
       <label className="shelf-pick">
         <input type="checkbox" checked={picked} onChange={onPick} />
         <span>
-          {shortPath(part.elementPath) || "Part"} from <span className="frame-letter">{part.letter}</span> of round {part.roundNumber}
+          {shortPath(part.elementPath) || "Part"} from “{part.letter}”, round {part.roundNumber}
         </span>
       </label>
       <input
@@ -386,7 +386,7 @@ function MixBar({ base, picked, start, bookmarks, parts, screens, thread, onClea
       </button>
       <button className="button quiet" onClick={onClear}>Clear</button>
       {fromDrafts < 2 && (
-        <span className="hint">{start ? `Tick at least one bookmark or saved part to mix into Closest (${start.letter} of round ${start.roundNumber}).` : "Choose things from at least two drafts."}</span>
+        <span className="hint">{start ? `Tick at least one bookmark or saved part to mix into Closest (“${start.letter}”, round ${start.roundNumber}).` : "Choose things from at least two drafts."}</span>
       )}
       {action.error && <span className="error">{action.error}</span>}
     </aside>

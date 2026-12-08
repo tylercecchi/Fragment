@@ -1,5 +1,5 @@
 import type Database from "better-sqlite3";
-import type { DirectionItem } from "../shared/types.js";
+import { designTitle, type DirectionItem } from "../shared/types.js";
 import { now } from "./db.js";
 
 /**
@@ -68,7 +68,7 @@ export function directionFor(db: Database.Database, screenId: string, threadId: 
   const left = (at: string) => Math.max(0, DIRECTION_ROUNDS - since(times, at));
   const items: DirectionItem[] = [];
   const reactions = db.prepare(
-    `SELECT reactions.*, rounds.number, rounds.id round_id, interpretations.position FROM reactions
+    `SELECT reactions.*, rounds.number, rounds.id round_id, interpretations.position, interpretations.label i_label, interpretations.answer i_answer FROM reactions
      JOIN drafts ON drafts.id = reactions.draft_id JOIN rounds ON rounds.id = drafts.round_id
      JOIN interpretations ON interpretations.id = drafts.interpretation_id
      WHERE rounds.screen_id=? AND rounds.thread_id IS ? AND reactions.kind IN (${KINDS.map(() => "?").join(",")}) AND trim(reactions.text) != '' AND reactions.dropped_at IS NULL`,
@@ -78,12 +78,12 @@ export function directionFor(db: Database.Database, screenId: string, threadId: 
     const said = String(r.text).trim();
     items.push({
       id: r.id, source: "reaction", kind: r.kind, about: null, said, rule: said.replace(/\n/g, "; "), ruleIsDont: r.kind === "reject",
-      round: r.number, roundId: r.round_id, draftId: r.draft_id, letter: String.fromCharCode(65 + r.position),
+      round: r.number, roundId: r.round_id, draftId: r.draft_id, letter: designTitle(r.i_label, r.i_answer, 40),
       givenAt, roundsLeft: left(givenAt), expired: left(givenAt) === 0, viaReaction: false,
     });
   }
   const answers = db.prepare(
-    `SELECT questions.*, rounds.number, interpretations.position FROM questions JOIN rounds ON rounds.id = questions.round_id
+    `SELECT questions.*, rounds.number, interpretations.position, interpretations.label i_label, interpretations.answer i_answer FROM questions JOIN rounds ON rounds.id = questions.round_id
      LEFT JOIN drafts ON drafts.id = questions.draft_id LEFT JOIN interpretations ON interpretations.id = drafts.interpretation_id
      WHERE rounds.screen_id=? AND rounds.thread_id IS ? AND questions.status='answered' AND questions.dropped_at IS NULL`,
   ).all(screenId, threadId) as Row[];
@@ -94,7 +94,7 @@ export function directionFor(db: Database.Database, screenId: string, threadId: 
     const onDesign = read.kind !== "answer" && read.kind !== "reading" && q.draft_id;
     items.push({
       id: q.id, source: "question", ...read, ruleIsDont: read.kind === "context" && read.said === "Didn’t like",
-      round: q.number, roundId: q.round_id, draftId: onDesign ? q.draft_id : null, letter: onDesign && q.position != null ? String.fromCharCode(65 + q.position) : null,
+      round: q.number, roundId: q.round_id, draftId: onDesign ? q.draft_id : null, letter: onDesign && q.position != null ? designTitle(q.i_label, q.i_answer, 40) : null,
       givenAt, roundsLeft: left(givenAt), expired: left(givenAt) === 0, viaReaction: !!q.from_reaction,
     });
   }

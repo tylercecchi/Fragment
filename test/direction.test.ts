@@ -64,7 +64,7 @@ test("direction reaches a set number of rounds, then expires unless renewed", as
   assert.equal(d.directionRounds, 2);
   const comment = d.direction.find((x) => x.kind === "comment")!;
   const trade = d.direction.find((x) => x.kind === "tradeoff")!;
-  assert.deepEqual([comment.roundsLeft, comment.expired, comment.round, comment.letter], [2, false, 1, "A"]);
+  assert.deepEqual([comment.roundsLeft, comment.expired, comment.round, comment.letter], [2, false, 1, "One sentence, no number"]);
   assert.equal(trade.said, "Not worth it");
   assert.match(trade.about!, /^Gets one number/);
   assert.match(trade.rule, /^Don't give up the breakdown, a tap away for one number/);
@@ -132,7 +132,7 @@ test("any piece of a design's context can be answered, and the answer steers as 
   const said = now.direction.filter((x) => x.kind === "context");
   assert.equal(said.length, 2);
   const undo = said.find((x) => x.about!.startsWith("A change from 1A"))!;
-  assert.deepEqual([undo.said, undo.rule, undo.letter], ["Didn’t like: Keep the total at the bottom", "Keep the total at the bottom", "A"]);
+  assert.deepEqual([undo.said, undo.rule, undo.letter], ["Didn’t like: Keep the total at the bottom", "Keep the total at the bottom", "One sentence, no number"]);
   assert.equal(said.find((x) => x.about!.startsWith("What using"))!.rule, "Tap to edit it in place");
 
   // Changing a call replaces it; taking it back clears it.

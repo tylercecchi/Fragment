@@ -357,7 +357,7 @@ export function BookmarkPicker({ bookmarks, parts, selected, selectedParts, onCh
         <label key={b.id} className="pick-row">
           <input type="checkbox" checked={selected.includes(b.draftId)} onChange={() => onChange(flip(selected, b.draftId), selectedParts)} />
           <span>
-            <span className="bookmark-name">{b.screenName}, {b.letter} of round {b.roundNumber}</span>
+            <span className="bookmark-name">{b.screenName}, “{b.letter}”, round {b.roundNumber}</span>
             <span className="bookmark-label"> {b.label}</span>
           </span>
           {b.screenshotUrl && <img src={b.screenshotUrl} alt="" className="bookmark-pick-thumb" />}
@@ -367,7 +367,7 @@ export function BookmarkPicker({ bookmarks, parts, selected, selectedParts, onCh
         <label key={p.id} className="pick-row">
           <input type="checkbox" checked={selectedParts.includes(p.id)} onChange={() => onChange(selected, flip(selectedParts, p.id))} />
           <span>
-            <span className="bookmark-name">Part of {p.screenName}, {p.letter} of round {p.roundNumber}</span>
+            <span className="bookmark-name">Part of {p.screenName}, “{p.letter}”, round {p.roundNumber}</span>
             {p.note && <span className="designer"> {p.note}</span>}
           </span>
           <img src={p.cropUrl} alt="" className="part-pick-thumb" />

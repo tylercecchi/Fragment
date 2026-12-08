@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, type CSSProperties } from "react";
-import type { Interpretation, Round, ScreenDetail } from "../shared/types";
+import { designTitle, type Interpretation, type Round, type ScreenDetail } from "../shared/types";
 import { request, useAction } from "./api";
 import { DraftDetails, DraftTab, FocusDesign, ScreenSkeleton, SourceNotes } from "./Draft";
 import { Frame } from "./Frame";
@@ -86,9 +86,6 @@ export function RoundSheet({ round, focusDraftId, latestNumber, onBackToLatest }
                 {sketching.busy ? <Thinking>Sketching partis</Thinking> : "Sketch partis"}
               </button>
             )}
-            {round.number !== latestNumber && (
-              <button className="link" onClick={onBackToLatest}>Back to round {latestNumber}</button>
-            )}
           </span>
         </div>
         {round.task && <p className="round-task">Task: <span className="designer">{round.task.text}</span></p>}
@@ -156,7 +153,7 @@ export function RoundSheet({ round, focusDraftId, latestNumber, onBackToLatest }
             </p>
           )}
           <div className={`focus ${project.device} ${detail.screen.kind === "flow" ? "is-flow" : ""}`} role="tabpanel"
-            aria-label={`${round.trigger === "process" ? "" : `${letter(focused.interpretation.position)}: `}${focused.interpretation.label}`}>
+            aria-label={focused.interpretation.answer ?? focused.interpretation.label}>
             <div className="focus-col">
               <DraftDetails key={`a-${focused.draft.id}`} round={round} draft={focused.draft} interpretation={focused.interpretation} part="actions" />
               <FocusDesign key={focused.draft.id} round={round} draft={focused.draft} interpretation={focused.interpretation} />
@@ -293,8 +290,8 @@ export function NextRound({ viewing }: { viewing: string }) {
   const interpretation = draft && round.interpretations.find((i) => i.id === draft.interpretationId);
   // With nothing picked, the button draws again: none of these was close.
   if (!interpretation) return <DrawNext round={round} pickName={null} />;
-  const name = letter(interpretation.position);
-  return <DrawNext round={round} pickName={viewing === round.id ? name : `${name} of round ${round.number}`} />;
+  const name = `“${designTitle(interpretation.label, interpretation.answer, 28)}”`;
+  return <DrawNext round={round} pickName={viewing === round.id ? name : `${name} (round ${round.number})`} />;
 }
 
 function originText(round: Round, detail: Parameters<typeof draftName>[0]): string {
@@ -361,7 +358,6 @@ function ReviewCard({ interpretation: i, patch }: { interpretation: Interpretati
   return (
     <article className={`review-card ${dropped ? "dropped" : ""}`}>
       <div className="review-card-head">
-        <span className="frame-letter">{letter(i.position)}</span>
         {i.exaggerated && <span className="exaggerated">Exaggerated</span>}
         <button className="link" onClick={() => void patch(i.id, { status: dropped ? "suggested" : "dismissed" })}>
           {dropped ? "Keep" : "Drop"}
@@ -369,7 +365,7 @@ function ReviewCard({ interpretation: i, patch }: { interpretation: Interpretati
       </div>
       <input
         className="review-label"
-        aria-label={`Label for interpretation ${letter(i.position)}`}
+        aria-label={`Label for interpretation ${i.position + 1}`}
         value={label}
         disabled={dropped}
         onChange={(e) => setLabel(e.target.value)}
@@ -377,7 +373,7 @@ function ReviewCard({ interpretation: i, patch }: { interpretation: Interpretati
       />
       <textarea
         className="review-rationale"
-        aria-label={`Rationale for interpretation ${letter(i.position)}`}
+        aria-label={`Rationale for interpretation ${i.position + 1}`}
         rows={3}
         value={rationale}
         disabled={dropped}

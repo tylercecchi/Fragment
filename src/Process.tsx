@@ -1,5 +1,5 @@
 import { type ReactNode } from "react";
-import { CANDIDATE_LAYERS, LAYERS, LAYER_ORDER, planFrames, type AgentProcess, type LayerKey, type ProcessPart, type Round } from "../shared/types";
+import { CANDIDATE_LAYERS, designTitle, LAYERS, LAYER_ORDER, planFrames, type AgentProcess, type LayerKey, type ProcessPart, type Round } from "../shared/types";
 import { request, useAction } from "./api";
 import { Icon } from "./icons";
 import { useScreen } from "./screenContext";
@@ -54,7 +54,8 @@ export function TurnBar({ round }: { round: Round }) {
   const flagged = ready.filter((d) => (d.checks?.unresolved ?? []).length > 0).length;
   const pick = round.reactions.find((r) => r.kind === "pick");
   const picked = pick && round.drafts.find((d) => d.id === pick.draftId);
-  const pickedName = picked ? letter(round.interpretations.find((i) => i.id === picked.interpretationId)?.position ?? 0) : null;
+  const pickedInterp = picked && round.interpretations.find((i) => i.id === picked.interpretationId);
+  const pickedName = pickedInterp ? `“${designTitle(pickedInterp.label, pickedInterp.answer, 28)}”` : null;
   const toJudge = unjudged ? ` ${unjudged === 1 ? "1 design" : `${unjudged} designs`} still to judge.` : "";
   const name = layer ? LAYERS[layer].name : "this layer";
   const finish = (label = "That’s it: write up what we found") => (

@@ -8,7 +8,7 @@ import { getBreakdown } from "./inspiration.js";
 import { latestProcess, toProcess } from "./process.js";
 import { listTasks } from "./plan.js";
 import { latestRun } from "./autopilot.js";
-import { asFidelity } from "../shared/types.js";
+import { asFidelity, designTitle } from "../shared/types.js";
 import { readAnswer } from "./direction.js";
 import { ruleSuggestionsFor } from "./ruleSuggestions.js";
 import { DIRECTION_ROUNDS, directionFor } from "./direction.js";
@@ -178,14 +178,14 @@ const withMarks = (goals: GoalCheck[], marks: (Region | null)[]): GoalCheck[] =>
 export function draftLabel(db: Database.Database, draftId: string, screenId: string | null, threadId: string | null = null): string {
   const r = db
     .prepare(
-      `SELECT interpretations.position, interpretations.label, rounds.number, rounds.trigger, rounds.thread_id, screens.id screen_id, screens.name, threads.name thread_name FROM drafts
+      `SELECT interpretations.position, interpretations.label, interpretations.answer, rounds.number, rounds.trigger, rounds.thread_id, screens.id screen_id, screens.name, threads.name thread_name FROM drafts
        JOIN interpretations ON interpretations.id = drafts.interpretation_id
        JOIN rounds ON rounds.id = drafts.round_id JOIN screens ON screens.id = rounds.screen_id
        LEFT JOIN threads ON threads.id = rounds.thread_id WHERE drafts.id=?`,
     )
     .get(draftId) as Row | undefined;
   if (!r) return "a draft";
-  let name = `${String.fromCharCode(65 + r.position)} of round ${r.number}`;
+  let name = `“${designTitle(r.label, r.answer, 40)}”, round ${r.number}`;
   if (r.screen_id !== screenId) name += ` on ${r.name}`;
   if (threadId && r.thread_id && r.thread_id !== threadId && r.thread_name) name += ` in ${r.thread_name}`;
   return name;
@@ -219,7 +219,7 @@ export function listBookmarks(db: Database.Database, projectId: string): Bookmar
       `SELECT bookmarks.id, bookmarks.draft_id, bookmarks.created_at, drafts.screenshot, drafts.html IS NOT NULL has_html,
               screens.id screen_id, screens.name screen_name, rounds.number round_number,
               threads.id thread_id, threads.name thread_name,
-              interpretations.position, interpretations.label, interpretations.rationale, interpretations.manifestation_ids
+              interpretations.position, interpretations.label, interpretations.answer, interpretations.rationale, interpretations.manifestation_ids
        FROM bookmarks JOIN drafts ON drafts.id = bookmarks.draft_id
        JOIN rounds ON rounds.id = drafts.round_id JOIN screens ON screens.id = rounds.screen_id
        LEFT JOIN threads ON threads.id = rounds.thread_id
@@ -235,7 +235,7 @@ export function listBookmarks(db: Database.Database, projectId: string): Bookmar
     threadId: r.thread_id ?? "",
     threadName: r.thread_name ?? "",
     roundNumber: r.round_number,
-    letter: String.fromCharCode(65 + r.position),
+    letter: designTitle(r.label, r.answer, 40),
     label: r.label,
     rationale: r.rationale,
     manifestations: usedManifestations(db, ids(r.manifestation_ids)),
@@ -250,7 +250,7 @@ export function listParts(db: Database.Database, projectId: string): SavedPart[]
     .prepare(
       `SELECT parts.*, screens.id screen_id, screens.name screen_name, rounds.number round_number,
               threads.id thread_id, threads.name thread_name,
-              interpretations.position, interpretations.label
+              interpretations.position, interpretations.label, interpretations.answer
        FROM parts JOIN drafts ON drafts.id = parts.draft_id
        JOIN rounds ON rounds.id = drafts.round_id JOIN screens ON screens.id = rounds.screen_id
        LEFT JOIN threads ON threads.id = rounds.thread_id
@@ -266,7 +266,7 @@ export function listParts(db: Database.Database, projectId: string): SavedPart[]
     threadId: r.thread_id ?? "",
     threadName: r.thread_name ?? "",
     roundNumber: r.round_number,
-    letter: String.fromCharCode(65 + r.position),
+    letter: designTitle(r.label, r.answer, 40),
     label: r.label,
     region: JSON.parse(r.region),
     elementPath: r.element_path,

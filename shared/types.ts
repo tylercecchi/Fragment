@@ -763,7 +763,7 @@ export interface RecipeItem {
   /** Set when it applies to one screen only. */
   screenId: string | null;
   /** default: Fragment's starting recipe. promoted: lifted from a round. yours: written or rewritten by the designer. */
-  source: "default" | "promoted" | "yours";
+  source: "default" | "mine" | "promoted" | "yours";
   /** Where it was promoted from, for the designer, e.g. "Your rejection in round 3 on Home". */
   origin: string | null;
   /** What it was promoted from, so the same thing isn't promoted twice. */
@@ -929,3 +929,23 @@ export const MODEL_CHOICES: { value: ModelChoice; label: string; hint: string }[
   { value: "claude-fable-5-1", label: "Fable 5.1", hint: "The most capable. Slower, and uses the most of your plan." },
 ];
 export const asModelChoice = (value: unknown): ModelChoice => (MODEL_CHOICES.some((m) => m.value === value) ? (value as ModelChoice) : DEFAULT_MODEL);
+
+/**
+ * The defaults library: named sets of kinds of option, rules and style defaults, for every project.
+ * Fragment's own set is built in; the designer adds their own. One set is what new threads start with.
+ */
+export interface DefaultsLibrary {
+  sets: { id: string; name: string; count: number; builtIn: boolean; savedAt: string | null }[];
+  startWith: string;
+  /** The set this thread is on, and whether its approach has changed since. Null if it never used one. */
+  current: { id: string; name: string; edited: boolean; changedIds: string[]; removed: number } | null;
+}
+
+/**
+ * What a design is called wherever the designer reads it: its answer to the round's question, or its
+ * name, shortened to `max` characters. Letters (A, B, C) are only for the model and file names.
+ */
+export function designTitle(label: string | null | undefined, answer?: string | null, max = 48): string {
+  const t = String(answer || label || "a design").trim();
+  return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t;
+}

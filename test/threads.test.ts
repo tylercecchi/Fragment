@@ -104,7 +104,7 @@ test("threads: start one from a draft, rename, archive, and keep at least one", 
   const draft = home.rounds[0]!.drafts[1]!;
 
   const branch = await call<Thread>(`${base}/threads`, "POST", { fromDraftId: draft.id });
-  assert.equal(branch.name, "Main, from 1B", "a branch is named for where it came from");
+  assert.equal(branch.name, "Main, from round 1", "a branch is named for where it came from");
   const branched = await until(`${base}/screens/${screen.id}?thread=${branch.id}`, done(1));
   assert.equal(branched.rounds[0]!.trigger, "pick");
   assert.equal(branched.rounds[0]!.parentDraftId, draft.id, "the new thread builds on the draft it came from");
@@ -186,8 +186,8 @@ test("going back: continuing from an earlier draft folds the rounds in between, 
   await call(`${base}/drafts/${oneC.id}/variations`, "POST");
   d = await until(url, done(4));
   const by = (num: number) => d.rounds.find((r) => r.number === num)!;
-  assert.equal(by(2).wentPastTo, "C of round 1");
-  assert.equal(by(3).wentPastTo, "C of round 1");
+  assert.equal(by(2).wentPastTo, "“The week drawn as a shape”, round 1");
+  assert.equal(by(3).wentPastTo, "“The week drawn as a shape”, round 1");
   assert.equal(by(1).wentPastTo, null);
   assert.equal(by(4).wentPastTo, null);
   const bundle = JSON.stringify(await call(`${base}/rounds/${by(4).id}/bundle`));
@@ -198,7 +198,7 @@ test("going back: continuing from an earlier draft folds the rounds in between, 
   d = await until(url, done(5));
   assert.equal(by(2).wentPastTo, null);
   assert.equal(by(3).wentPastTo, null);
-  assert.equal(by(4).wentPastTo, "A of round 3");
+  assert.equal(by(4).wentPastTo, "“One sentence, no number”, round 3");
 });
 
 test("branching carries the thread's direction and notes; setting aside tells other threads why", async () => {

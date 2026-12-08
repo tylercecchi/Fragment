@@ -422,28 +422,34 @@ function AutopilotPanel({ detail, base, thread, reload, onClose }: { detail: Scr
     });
   return (
     <section className="autopilot" aria-label="Autopilot">
-      <div className="autopilot-head">
+      <header className="autopilot-head">
         <h2>Autopilot</h2>
-        <span className="hint">Queue round goals. The agent draws a round for each, picks between them against your goals and notes, says why, and builds on its pick.</span>
         {!running && <button className="icon-button" onClick={onClose} aria-label="Close autopilot" title="Back to Draw"><Icon name="close" /></button>}
-      </div>
+        <p className="autopilot-what">Queue round goals. The agent draws a round for each, picks the closest against your goals and notes, says why, and builds on its pick.</p>
+      </header>
       {running && run && (
         <div className="autopilot-now">
-          <p>
-            Round goal {Math.min(run.step + 1, run.goals.length)} of {run.goals.length}: <span className="designer">{run.goals[Math.min(run.step, run.goals.length - 1)]}</span>
-          </p>
+          <p className="autopilot-status"><span className="autopilot-dot" aria-hidden="true" />Drawing round goal {Math.min(run.step + 1, run.goals.length)} of {run.goals.length}</p>
           <ol className="autopilot-queue is-running">
-            {run.goals.map((g, i) => <li key={i} className={i < run.step ? "is-done" : i === run.step ? "is-now" : ""}><span className="designer">{g}</span></li>)}
+            {run.goals.map((g, i) => (
+              <li key={i} className={i < run.step ? "is-done" : i === run.step ? "is-now" : ""}>
+                <span className="autopilot-num" aria-hidden="true">{i < run.step ? <Icon name="check" /> : i + 1}</span>
+                <span className="designer">{g}</span>
+              </li>
+            ))}
           </ol>
-          <button className="button" disabled={action.busy} onClick={() => void action.run(async () => { await request(`${base}/autopilot/${run.id}/stop`, "POST"); await reload(); })}>
-            Stop after this round
-          </button>
+          <div className="autopilot-actions">
+            <span />
+            <button className="button" disabled={action.busy} onClick={() => void action.run(async () => { await request(`${base}/autopilot/${run.id}/stop`, "POST"); await reload(); })}>
+              Stop after this round
+            </button>
+          </div>
         </div>
       )}
-      {!running && run && run.status !== "running" && (
-        <p className="autopilot-last">
-          {run.status === "done" ? `The last run drew ${run.step} ${run.step === 1 ? "round" : "rounds"}.` : run.status === "stopped" ? `The last run stopped after ${run.step} of ${run.goals.length}.` : `The last run failed: ${run.error}`}
-          {" "}Its rounds are below, each with the agent’s pick and why. Pick another to overrule it, or Continue from any design.
+      {!running && run && (
+        <p className="autopilot-status is-last">
+          {run.status === "done" ? `Last run drew ${run.step} ${run.step === 1 ? "round" : "rounds"}` : run.status === "stopped" ? `Last run stopped after ${run.step} of ${run.goals.length}` : `Last run failed: ${run.error}`}
+          <span className="autopilot-status-sub">Each round below shows the agent’s pick and why. Pick another to overrule it.</span>
         </p>
       )}
       {!running && (
@@ -451,18 +457,19 @@ function AutopilotPanel({ detail, base, thread, reload, onClose }: { detail: Scr
           <ol className="autopilot-queue">
             {goals.map((g, i) => (
               <li key={i}>
+                <span className="autopilot-num" aria-hidden="true">{i + 1}</span>
                 <input className="input designer" placeholder={i === 0 ? "First round goal, e.g. what leads the screen" : "Then…"} value={g}
                   onChange={(e) => set(i, e.target.value)} aria-label={`Round goal ${i + 1}`} />
                 {goals.length > 1 && (
-                  <button type="button" className="icon-button" aria-label="Remove" title="Remove" onClick={() => setGoals((x) => x.filter((_, j) => j !== i))}><Icon name="close" /></button>
+                  <button type="button" className="icon-button" aria-label={`Remove round goal ${i + 1}`} title="Remove" onClick={() => setGoals((x) => x.filter((_, j) => j !== i))}><Icon name="close" /></button>
                 )}
               </li>
             ))}
           </ol>
-          <div className="margin-actions">
+          <div className="autopilot-actions">
             <button type="button" className="link" onClick={() => setGoals((x) => [...x, ""])}><Icon name="plus" /> Another round goal</button>
             <button className="button primary" disabled={action.busy || queued.length === 0 || detail.rounds.some(isActive)}>
-              Run {queued.length || ""} {queued.length === 1 ? "round" : "rounds"} on Autopilot
+              {queued.length > 1 ? `Run ${queued.length} rounds` : "Run on Autopilot"}
             </button>
           </div>
         </form>

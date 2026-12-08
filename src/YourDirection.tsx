@@ -74,7 +74,7 @@ export function YourDirection({ detail, onOpen }: { detail: ScreenDetail; onOpen
 function DirectionRow({ item: d, total, onOpen }: { item: DirectionItem; total: number; onOpen: (roundId: string, draftId: string | null) => void }) {
   const { base, reload } = useScreen();
   const renew = useAction();
-  const where = `Round ${d.round}${d.letter ? `, ${d.letter}` : ""}`;
+  const where = `Round ${d.round}${d.letter ? `, “${d.letter}”` : ""}`;
   const urgent = !d.expired && d.roundsLeft <= 1;
   return (
     <li className={`direction-item ${d.expired ? "is-expired" : ""} ${urgent ? "is-ending" : ""}`}>

@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import type { Note, Reaction, Round, ScreenDetail, UsedManifestation } from "../shared/types";
+import { designTitle, type Note, type Reaction, type Round, type ScreenDetail, type UsedManifestation } from "../shared/types";
 
 export const letter = (position: number) => String.fromCharCode(65 + position);
 export const isActive = (round: Round) => round.status === "interpreting" || round.status === "drawing";
@@ -24,8 +24,8 @@ export function draftName(detail: ScreenDetail, draftId: string): string {
   for (const round of detail.rounds) {
     const draft = round.drafts.find((d) => d.id === draftId);
     if (draft) {
-      const position = round.interpretations.find((i) => i.id === draft.interpretationId)?.position ?? 0;
-      return `${letter(position)} of round ${round.number}`;
+      const i = round.interpretations.find((x) => x.id === draft.interpretationId);
+      return `“${designTitle(i?.label, i?.answer, 40)}”, round ${round.number}`;
     }
   }
   return "a draft";
@@ -86,10 +86,10 @@ export function currentRoundId(detail: ScreenDetail): string | undefined {
   return detail.rounds.find((r) => r.trigger !== "tangent")?.id;
 }
 
-/** A draft's short name, round first: "17A". */
+/** A draft's short name: its title, shortened ("“In the bottom toolbar…”"). */
 export function shortDraftName(detail: ScreenDetail, draftId: string): string {
   const found = findDraft(detail, draftId);
-  return found ? `${found.round.number}${letter(found.interpretation?.position ?? 0)}` : "a draft";
+  return found ? `“${designTitle(found.interpretation?.label, found.interpretation?.answer, 28)}”` : "a draft";
 }
 
 /**

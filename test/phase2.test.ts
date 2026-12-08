@@ -255,7 +255,7 @@ test("bookmarks: any number per screen, toggled, listed across screens", async (
   await call(`${base}/drafts/${second.drafts[3]!.id}/bookmark`, "POST");
 
   const shelf = await call<Bookmark[]>(`${base}/bookmarks`);
-  assert.deepEqual(shelf.map((x) => `${x.screenName} ${x.letter}${x.roundNumber}`), ["Home A1", "Home B1", "Settings D1"]);
+  assert.deepEqual(shelf.map((x) => `${x.screenName} ${x.letter}${x.roundNumber}`), ["Home One sentence, no number1", "Home Balance hidden behind a tap1", "Settings Nothing numeric at all1"]);
   assert.ok(shelf.every((x) => x.screenshotUrl && x.htmlUrl));
 
   assert.deepEqual(await call(`${base}/drafts/${a!.id}/bookmark`, "POST"), { bookmarked: false });
@@ -335,9 +335,9 @@ test("a Phase 1 database migrates in place with a backup", async () => {
   v1.pragma("user_version = 0");
   v1.close();
   const db = projectDb(id);
-  assert.equal(db.pragma("user_version", { simple: true }), 31);
+  assert.equal(db.pragma("user_version", { simple: true }), 32);
   assert.deepEqual(db.prepare(`SELECT trigger FROM rounds ORDER BY number`).all(), [{ trigger: "first" }, { trigger: "pick" }]);
-  assert.ok(fs.existsSync(path.join(dir, "project.before-v31.db")));
+  assert.ok(fs.existsSync(path.join(dir, "project.before-v32.db")));
   void closeAll;
 });
 

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { MODEL_CHOICES, type ModelChoice, type Project } from "../shared/types";
+import { MODEL_CHOICES, type DefaultsLibrary, type ModelChoice, type Project } from "../shared/types";
 import { request, useAction, useHashRoute, useResource } from "./api";
 import { setThreadSlot } from "./headerSlot";
 import { Icon } from "./icons";
@@ -195,9 +195,65 @@ function Profile() {
             <span className="profile-model-note">If your plan doesn't include the model you choose, rounds use Opus 5.5 instead.</span>
             {choosing.error && <span className="error">{choosing.error}</span>}
           </div>
+          <DefaultsLibraryMenu />
           <button className="menu-item" role="menuitem" onClick={() => { setOpen(false); openNewProject(); }}>New project</button>
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * The defaults library, managed from the profile menu: every set (Fragment's is built in), which one
+ * new threads start with, and renaming or deleting your own. Choosing a set for a thread is in its Harness.
+ */
+function DefaultsLibraryMenu() {
+  const lib = useResource<DefaultsLibrary>("/api/defaults-library");
+  const action = useAction();
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [name, setName] = useState("");
+  const run = (fn: () => Promise<unknown>) => action.run(async () => { await fn(); await lib.reload(); });
+  const sets = lib.data?.sets ?? [];
+  return (
+    <div className="profile-library" role="group" aria-label="Defaults library">
+      <span className="profile-section-label">Defaults library</span>
+      <ul className="profile-sets">
+        {sets.map((set) => {
+          const starts = lib.data?.startWith === set.id;
+          return (
+            <li key={set.id} className={`profile-set ${starts ? "is-start" : ""}`}>
+              {renaming === set.id ? (
+                <form className="profile-set-rename" onSubmit={(e) => { e.preventDefault(); if (name.trim()) void run(async () => {
+                  await request(`/api/defaults-sets/${set.id}`, "PATCH", { name: name.trim() }); setRenaming(null);
+                }); }}>
+                  <input className="input" autoFocus value={name} onChange={(e) => setName(e.target.value)} aria-label="Set name"
+                    onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setRenaming(null); } }} />
+                  <button className="button small" disabled={!name.trim() || action.busy}>Save</button>
+                </form>
+              ) : (
+                <>
+                  <button type="button" className="profile-set-start" role="menuitemradio" aria-checked={starts} disabled={action.busy || starts}
+                    title={starts ? "New threads start with this set" : "Start new threads with this set"}
+                    onClick={() => void run(() => request(`/api/defaults-sets/${set.id}/start-with`, "POST"))}>
+                    <span className="profile-set-mark" aria-hidden="true" />
+                    <span className="profile-set-name">{set.name}</span>
+                    <span className="profile-set-count">{set.count}</span>
+                  </button>
+                  {!set.builtIn && (
+                    <span className="profile-set-tools">
+                      <button type="button" className="icon-button" aria-label={`Rename ${set.name}`} title="Rename" onClick={() => { setRenaming(set.id); setName(set.name); }}><Icon name="edit" /></button>
+                      <button type="button" className="icon-button" aria-label={`Delete ${set.name}`} title="Delete" disabled={action.busy}
+                        onClick={() => void run(() => request(`/api/defaults-sets/${set.id}`, "DELETE"))}><Icon name="trash" /></button>
+                    </span>
+                  )}
+                </>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <span className="profile-model-note">New threads start with the marked set. Save a thread's rules and defaults as a set from its Harness.</span>
+      {action.error && <span className="error">{action.error}</span>}
     </div>
   );
 }

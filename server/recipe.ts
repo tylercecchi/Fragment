@@ -1,6 +1,8 @@
+import fs from "node:fs";
+import path from "node:path";
 import type Database from "better-sqlite3";
-import type { GuideScope, RecipeItem, RecipeKind } from "../shared/types.js";
-import { newId, now } from "./db.js";
+import type { DefaultsLibrary, GuideScope, RecipeItem, RecipeKind } from "../shared/types.js";
+import { DATA_DIR, newId, now } from "./db.js";
 import { threadFidelity } from "./threads.js";
 import { isStructural } from "../shared/types.js";
 
@@ -43,13 +45,164 @@ const toItem = (r: Row): RecipeItem => ({
   scope: r.kind === "guide" ? (r.scope === "visual" ? "visual" : "wireframe") : null,
 });
 
-/** A thread starts from the defaults, once. Removing them later doesn't bring them back. */
+/**
+ * The defaults library: named sets of kinds of option, rules and style defaults, kept for the whole
+ * app (every project) beside its settings. Fragment's own set is always there and can't be changed;
+ * the designer saves any thread's approach as a set of their own, uses a set on a thread, and chooses
+ * which set new threads start with.
+ */
+type SavedItem = { kind: RecipeKind; text: string; polarity: "do" | "dont" | null; scope?: GuideScope | null; key?: string | null };
+type StoredSet = { id: string; name: string; items: SavedItem[]; savedAt: string };
+type Library = { sets: StoredSet[]; startWith: string };
+export const FRAGMENT_SET = "fragment";
+const libraryFile = () => path.join(DATA_DIR, "defaults-library.json");
+const SAVED_KINDS: RecipeKind[] = ["slot", "rule", "guide"];
+const clean = (items: SavedItem[]) => (items ?? []).filter((i) => SAVED_KINDS.includes(i.kind) && typeof i.text === "string" && i.text.trim());
+
+function readLibrary(): Library {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(libraryFile(), "utf8")) as Partial<Library>;
+    const sets = (parsed.sets ?? []).map((s) => ({ ...s, items: clean(s.items) }));
+    const startWith = sets.some((s) => s.id === parsed.startWith) ? parsed.startWith! : FRAGMENT_SET;
+    return { sets, startWith };
+  } catch {
+    // Before the library: a single saved set of "my defaults" becomes its first set, and what new threads start with.
+    try {
+      const old = JSON.parse(fs.readFileSync(path.join(DATA_DIR, "my-defaults.json"), "utf8")) as { items?: SavedItem[]; savedAt?: string };
+      const set = { id: newId(), name: "My defaults", items: clean(old.items ?? []), savedAt: old.savedAt ?? now() };
+      const library = { sets: [set], startWith: set.id };
+      writeLibrary(library);
+      fs.rmSync(path.join(DATA_DIR, "my-defaults.json"), { force: true });
+      return library;
+    } catch {
+      return { sets: [], startWith: FRAGMENT_SET };
+    }
+  }
+}
+
+function writeLibrary(library: Library) {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  fs.writeFileSync(libraryFile(), JSON.stringify(library, null, 2));
+}
+
+const setItems = (id: string): SavedItem[] | null =>
+  id === FRAGMENT_SET ? DEFAULTS : readLibrary().sets.find((s) => s.id === id)?.items ?? null;
+const setName = (id: string | null) => (!id ? null : id === FRAGMENT_SET ? "Fragment’s defaults" : readLibrary().sets.find((s) => s.id === id)?.name ?? null);
+
+/** Two items are the same default if they're the same kind and say the same thing (or share a key). */
+const sameDefault = (a: { kind: string; text: string; key?: string | null; polarity?: string | null }, b: { kind: string; text: string; key?: string | null; polarity?: string | null }) =>
+  (!!a.key && a.key === b.key) || (a.kind === b.kind && a.text.trim().toLowerCase() === b.text.trim().toLowerCase());
+
+/** A thread's approach items that a set covers: kinds of option, rules and style defaults for every screen. */
+const coveredItems = (db: Database.Database, threadId: string) =>
+  listRecipe(db, threadId).filter((i) => SAVED_KINDS.includes(i.kind) && i.screenId === null);
+
+/** The library, and where this thread stands in it: which set it's on, and whether it's been changed since. */
+export function defaultsLibrary(db: Database.Database | null, threadId: string | null): DefaultsLibrary {
+  const library = readLibrary();
+  const sets = [
+    { id: FRAGMENT_SET, name: "Fragment’s defaults", count: DEFAULTS.length, builtIn: true, savedAt: null },
+    ...library.sets.map((s) => ({ id: s.id, name: s.name, count: s.items.length, builtIn: false, savedAt: s.savedAt })),
+  ];
+  let current: DefaultsLibrary["current"] = null;
+  if (db && threadId) {
+    const t = db.prepare(`SELECT defaults_set FROM threads WHERE id=?`).get(threadId) as Row | undefined;
+    // A thread from before the library started from Fragment's set.
+    const id = t?.defaults_set && setItems(t.defaults_set) ? t.defaults_set as string : FRAGMENT_SET;
+    const want = setItems(id)!;
+    const have = coveredItems(db, threadId);
+    const same = (h: { kind: string; text: string; key?: string | null; polarity?: string | null }, w: SavedItem) =>
+      sameDefault(h, w) && h.text.trim() === w.text.trim() && (h.polarity ?? null) === (w.polarity ?? null);
+    // New or changed since the set: in the thread, but not as the set has it.
+    const changedIds = have.filter((h) => !want.some((w) => same(h, w))).map((h) => h.id);
+    // Removed: in the set, with nothing like it left in the thread.
+    const removed = want.filter((w) => !have.some((h) => sameDefault(h, w))).length;
+    current = { id, name: setName(id)!, edited: changedIds.length > 0 || removed > 0, changedIds, removed };
+  }
+  return { sets, startWith: library.startWith, current };
+}
+
+/** Saves a thread's kinds of option, rules and style defaults as a new set, or over one of the designer's sets. */
+export function saveDefaultsSet(db: Database.Database, threadId: string, body: { name?: string; replaceId?: string }): string {
+  const items: SavedItem[] = coveredItems(db, threadId).map((i) => ({ kind: i.kind, text: i.text, polarity: i.polarity, scope: i.scope, key: i.key }));
+  const library = readLibrary();
+  let id = body.replaceId;
+  const existing = id ? library.sets.find((s) => s.id === id) : undefined;
+  if (existing) {
+    existing.items = items;
+    existing.savedAt = now();
+  } else {
+    const name = clip(body.name, 80) || `Defaults ${library.sets.length + 1}`;
+    id = newId();
+    library.sets.push({ id, name, items, savedAt: now() });
+  }
+  writeLibrary(library);
+  db.prepare(`UPDATE threads SET defaults_set=? WHERE id=?`).run(id, threadId);
+  return id!;
+}
+
+export function renameDefaultsSet(id: string, name: string) {
+  const library = readLibrary();
+  const set = library.sets.find((s) => s.id === id);
+  const clean = clip(name, 80);
+  if (!set) throw new Error("That set is gone.");
+  if (!clean) throw new Error("Give the set a name.");
+  set.name = clean;
+  writeLibrary(library);
+}
+
+export function deleteDefaultsSet(id: string) {
+  const library = readLibrary();
+  library.sets = library.sets.filter((s) => s.id !== id);
+  if (library.startWith === id) library.startWith = FRAGMENT_SET;
+  writeLibrary(library);
+}
+
+/** Which set new threads start with. */
+export function startWithDefaultsSet(id: string) {
+  if (!setItems(id)) throw new Error("That set is gone.");
+  const library = readLibrary();
+  library.startWith = id;
+  writeLibrary(library);
+}
+
+/**
+ * Uses a set on a thread: its kinds of option, rules and style defaults (for every screen) become the
+ * set's. Returns what they were, so it can be undone. Screen-specific items and the axis stay.
+ */
+export function useDefaultsSet(db: Database.Database, threadId: string, id: string): SavedItem[] {
+  const items = setItems(id);
+  if (!items) throw new Error("That set is gone.");
+  const before = coveredItems(db, threadId).map((i) => ({ kind: i.kind, text: i.text, polarity: i.polarity, scope: i.scope, key: i.key }));
+  const prior = (db.prepare(`SELECT defaults_set FROM threads WHERE id=?`).get(threadId) as Row | undefined)?.defaults_set ?? null;
+  replaceCovered(db, threadId, items, id === FRAGMENT_SET ? "default" : "mine", id);
+  return Object.assign(before, { priorSet: prior }) as SavedItem[] & { priorSet: string | null };
+}
+
+/** Puts a thread's covered items back to a given list (Undo after using a set). */
+export function restoreCovered(db: Database.Database, threadId: string, items: SavedItem[], setId: string | null) {
+  replaceCovered(db, threadId, clean(items), "yours", setId);
+}
+
+function replaceCovered(db: Database.Database, threadId: string, items: SavedItem[], source: string, setId: string | null) {
+  seed(db, threadId);
+  db.transaction(() => {
+    db.prepare(`DELETE FROM recipe_items WHERE thread_id=? AND screen_id IS NULL AND kind IN ('slot','rule','guide')`).run(threadId);
+    items.forEach((d, i) => insert(db, threadId, { ...d, source: source === "yours" && d.key && DEFAULTS.some((x) => x.key === d.key) ? "default" : source, position: i }));
+    db.prepare(`UPDATE threads SET defaults_set=? WHERE id=?`).run(setId, threadId);
+  })();
+}
+
+/** A thread starts from the set new threads start with (Fragment's, unless the designer chose one of theirs); once. Removing items later doesn't bring them back. */
 function seed(db: Database.Database, threadId: string) {
   const t = db.prepare(`SELECT recipe_seeded FROM threads WHERE id=?`).get(threadId) as Row | undefined;
   if (!t || t.recipe_seeded) return;
+  const { startWith } = readLibrary();
+  const items = setItems(startWith) ?? DEFAULTS;
+  const from = setItems(startWith) ? startWith : FRAGMENT_SET;
   db.transaction(() => {
-    DEFAULTS.forEach((d, i) => insert(db, threadId, { ...d, source: "default", position: i }));
-    db.prepare(`UPDATE threads SET recipe_seeded=1 WHERE id=?`).run(threadId);
+    items.forEach((d, i) => insert(db, threadId, { ...d, source: from === FRAGMENT_SET ? "default" : "mine", position: i }));
+    db.prepare(`UPDATE threads SET recipe_seeded=1, defaults_set=? WHERE id=?`).run(from, threadId);
   })();
 }
 
@@ -119,11 +272,13 @@ export function removeRecipeItem(db: Database.Database, id: string) {
   db.prepare(`DELETE FROM recipe_items WHERE id=?`).run(id);
 }
 
-/** Brings back any of Fragment's defaults the designer removed. */
-export function restoreDefaults(db: Database.Database, threadId: string) {
+/** Brings back any items of a set (Fragment's, by default) that aren't in the thread now. */
+export function restoreDefaults(db: Database.Database, threadId: string, which: string = FRAGMENT_SET) {
   seed(db, threadId);
-  const have = new Set((db.prepare(`SELECT key FROM recipe_items WHERE thread_id=? AND key IS NOT NULL`).all(threadId) as Row[]).map((r) => r.key));
-  DEFAULTS.filter((d) => !have.has(d.key)).forEach((d) => insert(db, threadId, { ...d, source: "default" }));
+  const have = listRecipe(db, threadId).filter((i) => i.screenId === null);
+  const set = setItems(which) ?? DEFAULTS;
+  set.filter((d) => !have.some((h) => sameDefault(h, d)))
+    .forEach((d) => insert(db, threadId, { ...d, source: which === FRAGMENT_SET ? "default" : "mine" }));
 }
 
 /** Whether a fresh round should include an exaggerated option: the slot is still in the recipe. */

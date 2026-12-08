@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { Fidelity, RecipeItem, RecipeKind, ScreenSummary, Thread } from "../../shared/types";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import type { DefaultsLibrary, Fidelity, RecipeItem, RecipeKind, ScreenSummary, Thread } from "../../shared/types";
 import { request, useAction, useResource } from "../api";
 import { Icon } from "../icons";
 
@@ -29,13 +29,19 @@ export function Approach({ projectId, thread, fidelity = "wireframe", items, rel
     const t = setTimeout(() => setFresh(new Set()), 2000);
     return () => clearTimeout(t);
   }, [data]);
-  const ctx: Ctx = { base, threadId: thread.id, screens: screens.data ?? [], reload, fresh };
+  // The defaults library and where this thread stands in it: which items are new or changed since its set.
+  const library = useResource<DefaultsLibrary>(`${base}/defaults-library?thread=${thread.id}`);
+  const itemsKey = (data ?? []).map((i) => `${i.id}:${i.text}:${i.polarity}`).join("|");
+  useEffect(() => { void library.reload(); }, [itemsKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const changed = useMemo(() => new Set(library.data?.current?.changedIds ?? []), [library.data]);
+  const ctx: Ctx = { base, threadId: thread.id, screens: screens.data ?? [], reload, fresh, changed };
   const of = (kind: RecipeKind) => (data ?? []).filter((i) => i.kind === kind);
   return (
     <div className="agent-body approach">
       {error && <p className="error">{error}</p>}
       {data && (
         <>
+          <DefaultsLibraryPanel base={base} thread={thread} library={library} reload={reload} />
           <Section ctx={ctx} kind="slot" title="Every fresh round includes" items={of("slot")}
             tip="Kinds of option a fresh round of four must have, one option each, such as one that pushes the idea to an extreme. Variations of a pick ignore these."
             empty="No set kinds of option. Add one, such as one that pushes the idea to an extreme."
@@ -54,14 +60,7 @@ export function Approach({ projectId, thread, fidelity = "wireframe", items, rel
               ...(fidelity === "full" ? [{ scope: "visual" as const, title: "For visual design", moveHere: "Move to visual design", hint: "Colour, shape and surface. Followed while Fidelity is Full." }] : []),
             ]}
  />
-          <div className="agent-links">
-            <button className="link" disabled={restore.busy} onClick={() => void restore.run(async () => {
-              await request(`${base}/threads/${thread.id}/recipe/defaults`, "POST");
-              await reload();
-            })}>
-              Bring back Fragment’s defaults
-            </button>
-          </div>
+          <DefaultsChanges base={base} thread={thread} library={library} />
           {restore.error && <p className="error">{restore.error}</p>}
         </>
       )}
@@ -76,6 +75,8 @@ interface Ctx {
   reload: () => Promise<void>;
   /** Items that just arrived, to highlight. */
   fresh: Set<string>;
+  /** Items new or changed since the thread's defaults set, marked with a dot. */
+  changed: Set<string>;
 }
 
 interface Group {
@@ -175,7 +176,7 @@ function PolarityGroup({ title, value, storeKey, count, children }: {
 
 /** Where an item came from, shown at the top of its ⋯ menu. */
 const sourceLine = (i: RecipeItem) =>
-  i.source === "default" ? "Fragment’s default" : i.source === "promoted" ? `From ${i.origin ?? "a round"}` : "Yours";
+  i.source === "default" ? "Fragment’s default" : i.source === "mine" ? "Your default" : i.source === "promoted" ? `From ${i.origin ?? "a round"}` : "Yours";
 
 /**
  * One rule or default: its words (click to change), where it came from when that's worth saying,
@@ -228,6 +229,7 @@ function Item({ ctx, item, polar, move }: { ctx: Ctx; item: RecipeItem; polar?: 
   return (
     <li className={`agent-item recipe-item ${ctx.fresh.has(item.id) ? "is-new" : ""}`}>
       <div className="agent-item-row">
+        {ctx.changed.has(item.id) && !editing && <span className="changed-dot" title="New or changed since this thread’s defaults set" aria-label="Changed" />}
         {editing ? (
           <div className="agent-edit">
             <textarea ref={area} className="input" rows={2} value={text} onChange={(e) => setText(e.target.value)}
@@ -306,3 +308,123 @@ function Add({ ctx, kind, placeholder, polar }: { ctx: Ctx; kind: RecipeKind; pl
   );
 }
 
+
+/**
+ * The thread's defaults set, at the foot of the Harness: choose a set from the library (it replaces
+ * the thread's kinds of option, rules and style defaults; Undo puts them back). Once the thread
+ * differs from its set, save it as a new set, or update the set if it's one of yours. The library
+ * itself (rename, delete, what new threads start with) is managed from the profile menu.
+ */
+function DefaultsLibraryPanel({ base, thread, library, reload }: {
+  base: string; thread: Thread; library: ReturnType<typeof useResource<DefaultsLibrary>>; reload: () => Promise<void>;
+}) {
+  const action = useAction();
+  const [undo, setUndo] = useState<null | { name: string; items: unknown[]; priorSet: string | null }>(null);
+  const lib = library.data;
+  const current = lib?.current ?? null;
+  const run = (fn: () => Promise<unknown>) => action.run(async () => { await fn(); await library.reload(); });
+  const choose = (id: string) => {
+    const to = lib?.sets.find((x) => x.id === id);
+    if (!to || id === current?.id && !current?.edited) return;
+    void run(async () => {
+      const r = await request<{ before: unknown[]; priorSet: string | null }>(`${base}/threads/${thread.id}/defaults-sets/${id}/use`, "POST");
+      setUndo({ name: to.name, items: r.before, priorSet: r.priorSet });
+      await reload();
+    });
+  };
+  const tip = "Sets of kinds of option, rules and style defaults you can reuse in every project. Choosing one replaces this thread's. Manage the library (rename, delete, what new threads start with) from your profile menu.";
+  return (
+    <section className="defaults-library" aria-label="Defaults set">
+      {lib && <SetMenu sets={lib.sets} currentId={current?.id ?? null} disabled={action.busy} tip={tip} onChoose={choose} />}
+      {undo && (
+        <p className="hint" role="status">
+          Now using {undo.name}.{" "}
+          <button className="link" disabled={action.busy} onClick={() => void run(async () => {
+            await request(`${base}/threads/${thread.id}/defaults-sets/undo`, "POST", { items: undo.items, priorSet: undo.priorSet });
+            setUndo(null);
+            await reload();
+          })}>Undo</button>
+        </p>
+      )}
+      {(action.error || library.error) && <p className="error">{action.error ?? library.error}</p>}
+    </section>
+  );
+}
+
+/** The set picker: a quiet button with the set's name, opening a menu like the project and thread switchers. */
+function SetMenu({ sets, currentId, disabled, tip, onChoose }: {
+  sets: DefaultsLibrary["sets"]; currentId: string | null; disabled: boolean; tip: string; onChoose: (id: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const wrap = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => { if (!wrap.current?.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("pointerdown", away); document.removeEventListener("keydown", esc); };
+  }, [open]);
+  const current = sets.find((x) => x.id === currentId);
+  return (
+    <div className="defaults-select" ref={wrap} title={tip}>
+      <span className="defaults-select-label" id="defaults-set-label">Set</span>
+      <button type="button" className="set-switch" aria-haspopup="menu" aria-expanded={open} aria-labelledby="defaults-set-label" disabled={disabled}
+        onClick={() => setOpen((o) => !o)}>
+        <span className="set-switch-name">{current?.name ?? "Choose a set"}</span>
+        <Icon name="chevron" />
+      </button>
+      {open && (
+        <div className="menu set-menu" role="menu">
+          {sets.map((x) => (
+            <button key={x.id} type="button" role="menuitemradio" aria-checked={x.id === currentId} className={`menu-item set-menu-item ${x.id === currentId ? "is-current" : ""}`}
+              onClick={() => { setOpen(false); onChoose(x.id); }}>
+              <span className="set-menu-name"><span className={`project-dot ${x.id === currentId ? "is-on" : ""}`} aria-hidden="true" />{x.name}</span>
+              <span className="menu-hint">{x.count}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * At the foot of the Harness, once the thread differs from its defaults set: what changed, and the
+ * ways to keep it, as a new set or (for your own sets) by updating the set.
+ */
+function DefaultsChanges({ base, thread, library }: { base: string; thread: Thread; library: ReturnType<typeof useResource<DefaultsLibrary>> }) {
+  const action = useAction();
+  const [naming, setNaming] = useState(false);
+  const [name, setName] = useState("");
+  const current = library.data?.current ?? null;
+  const set = library.data?.sets.find((x) => x.id === current?.id);
+  if (!current?.edited) return null;
+  const run = (fn: () => Promise<unknown>) => action.run(async () => { await fn(); await library.reload(); });
+  const changes = [current.changedIds.length && `${current.changedIds.length} new or changed`, current.removed && `${current.removed} removed`].filter(Boolean).join(", ");
+  return (
+    <div className="defaults-edited">
+      <p className="hint"><span className="changed-dot" aria-hidden="true" /> {changes} since {current.name}.</p>
+      {naming ? (
+        <form className="defaults-name" onSubmit={(e) => { e.preventDefault(); if (name.trim()) void run(async () => {
+          await request(`${base}/threads/${thread.id}/defaults-sets`, "POST", { name: name.trim() });
+          setNaming(false); setName("");
+        }); }}>
+          <input className="input" autoFocus placeholder="Name this set" value={name} onChange={(e) => setName(e.target.value)}
+            aria-label="New set name" onKeyDown={(e) => e.key === "Escape" && setNaming(false)} />
+          <button className="button small" disabled={!name.trim() || action.busy}>Save</button>
+        </form>
+      ) : (
+        <div className="defaults-edited-actions">
+          <button className="link" onClick={() => { setNaming(true); setName(""); }}>Save as new set</button>
+          {set && !set.builtIn && (
+            <button className="link" disabled={action.busy} onClick={() => void run(() => request(`${base}/threads/${thread.id}/defaults-sets`, "POST", { replaceId: set.id }))}>
+              Update {set.name}
+            </button>
+          )}
+        </div>
+      )}
+      {action.error && <p className="error">{action.error}</p>}
+    </div>
+  );
+}

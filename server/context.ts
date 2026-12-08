@@ -277,7 +277,7 @@ function historyBlocks(db: Database.Database, screenId: string, threadId: string
     .all(screenId, threadId, threadId, MAX_CROP_IMAGES) as Row[];
   const showCrop = new Set(pointRows.map((r) => r.id));
 
-  const past = threadId ? wentPast(db, screenId, threadId) : new Map<string, string>();
+  const past = threadId ? wentPast(db, screenId, threadId, true) : new Map<string, string>();
   // What the designer said expires after a few rounds: what they picked and rejected stays as
   // history, but only direction still live is sent in their words.
   const live = liveDirection(db, screenId, threadId);

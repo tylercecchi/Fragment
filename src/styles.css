@@ -3999,3 +3999,133 @@ body { letter-spacing: -0.003em; }
    changes, sources, hints. Labels (Gets, It chose, Notes…) and headings keep their own sizes. */
 .draft-details :is(.ctx-card, .sources-panel, .details-section) :is(p, li, dd, blockquote):not(.details-heading),
 .draft-details :is(.ctx-card, .sources-panel, .details-section) :is(.rationale, .flow-does, .assumption-q, .assumption-chose, .call-said, .why) { font-size: 13.5px; }
+
+/* Autopilot: a plain white card like the context cards. Title and close on one row, what it does
+   under it, one status line, a numbered queue, and the actions across the bottom. */
+.autopilot { gap: 16px; margin: 0 0 28px; padding: 18px 20px; border: 0; border-radius: var(--radius-xl); background: var(--surface); }
+.autopilot-head { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center; }
+.autopilot-head h2 { font-size: 15px; font-weight: 600; color: var(--text); letter-spacing: -0.01em; }
+.autopilot-head .icon-button { grid-row: 1; grid-column: 2; }
+.autopilot-what { grid-column: 1 / -1; font-size: 13.5px; line-height: 1.45; color: var(--text-3); max-width: 70ch; }
+.autopilot-status { display: grid; gap: 2px; font-size: 13.5px; font-weight: 600; color: var(--text); }
+.autopilot-status:not(.is-last) { display: flex; align-items: center; gap: 8px; }
+.autopilot-status-sub { font-weight: 400; color: var(--text-3); }
+.autopilot-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: autopilot-pulse 1.4s ease-in-out infinite; }
+@keyframes autopilot-pulse { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .autopilot-dot { animation: none; } }
+.autopilot-queue { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.autopilot-queue li { display: flex; gap: 10px; align-items: center; font-size: 13.5px; }
+.autopilot-num {
+  flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%;
+  background: var(--subtle); color: var(--text-2); font-size: 11.5px; font-weight: 600;
+}
+.autopilot-num .icon { width: 12px; height: 12px; }
+.autopilot-form .input { flex: 1; min-width: 0; }
+.autopilot-queue.is-running li { color: var(--text-3); }
+.autopilot-queue.is-running li.is-done { text-decoration: none; }
+.autopilot-queue.is-running li.is-now { color: var(--text); font-weight: 600; }
+.autopilot-queue.is-running li.is-now .autopilot-num { background: var(--text); color: #fff; }
+.autopilot-now { display: grid; gap: 12px; }
+.autopilot-form { display: grid; gap: 12px; }
+.autopilot-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-left: 32px; }
+
+/* The defaults library, at the foot of the Harness: its sets as rows; one opens to its actions. */
+.defaults-library { display: grid; gap: 8px; }
+.defaults-sets { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.defaults-set { border-radius: 10px; }
+.defaults-set.is-open { background: var(--surface); box-shadow: 0 0 0 1px var(--border); }
+.defaults-set-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 8px 10px;
+  border: 0; border-radius: 10px; background: none; font: inherit; font-size: 13.5px; color: var(--text); text-align: left; cursor: pointer;
+}
+.defaults-set:not(.is-open) .defaults-set-row:hover { background: rgba(15, 17, 21, 0.04); }
+.defaults-set.is-current .defaults-set-name { font-weight: 600; }
+.defaults-set-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.defaults-set-meta { display: flex; align-items: center; gap: 6px; flex: none; }
+.defaults-tag { font-size: 11px; font-weight: 600; color: var(--text-3); }
+.defaults-tag.is-on { color: var(--accent); }
+.defaults-count { min-width: 18px; text-align: right; font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.defaults-set-actions { display: grid; justify-items: start; gap: 6px; padding: 2px 10px 10px; }
+.defaults-name { display: flex; gap: 6px; align-items: center; padding: 4px 0; }
+.defaults-name .input { flex: 1; min-width: 0; }
+.defaults-save { display: inline-flex; align-items: center; gap: 4px; justify-self: start; }
+.defaults-save .icon { width: 14px; height: 14px; }
+
+/* New or changed since the thread's defaults set: a small blue dot before the item. */
+.changed-dot { display: inline-block; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.recipe-item .agent-item-row { position: relative; }
+.recipe-item .agent-item-row > .changed-dot { position: absolute; left: -11px; top: 0.62em; }
+
+/* The thread's defaults set: a dropdown, and once the thread differs, a note and the ways to keep it. */
+.defaults-select { position: relative; display: block; }
+.defaults-select select { width: 100%; appearance: none; -webkit-appearance: none; padding-right: 34px; cursor: pointer; font-size: 13.5px; }
+.defaults-select .icon { position: absolute; right: 10px; top: 50%; width: 16px; height: 16px; margin-top: -8px; color: var(--text-3); pointer-events: none; }
+.defaults-edited { display: grid; gap: 6px; }
+.defaults-edited .hint { display: flex; align-items: center; gap: 6px; margin: 0; }
+.defaults-edited-actions { display: flex; gap: 14px; flex-wrap: wrap; }
+
+/* The library in the profile menu: one row per set; the marked one is what new threads start with. */
+.profile-library { display: grid; gap: 2px; padding: 4px 0 6px; margin-bottom: 4px; border-bottom: 1px solid var(--hairline); }
+.profile-sets { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; }
+.profile-set { display: flex; align-items: center; gap: 2px; border-radius: 8px; }
+.profile-set:hover { background: rgba(15, 17, 21, 0.04); }
+.profile-set-start {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 7px 10px; border: 0; background: none;
+  font: inherit; font-size: 13.5px; color: var(--text); text-align: left; cursor: pointer;
+}
+.profile-set-start:disabled { cursor: default; color: var(--text); }
+.profile-set-mark { flex: none; width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--border-strong); }
+.profile-set.is-start .profile-set-mark { box-shadow: inset 0 0 0 4px var(--accent); }
+.profile-set-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.profile-set-count { font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.profile-set-tools { display: flex; gap: 0; padding-right: 4px; }
+.profile-set-tools .icon-button { width: 26px; height: 26px; color: var(--text-3); }
+.profile-set-tools .icon-button:hover { color: var(--text); }
+.profile-set-tools .icon { width: 14px; height: 14px; }
+.profile-set-rename { display: flex; gap: 6px; align-items: center; padding: 4px 6px; width: 100%; }
+.profile-set-rename .input { flex: 1; min-width: 0; }
+
+/* The defaults set, above the items: a quiet inline choice ("Defaults  Test ⌄"), not a field. */
+.defaults-library { gap: 6px; padding-bottom: 14px; }
+.defaults-select { display: inline-flex; align-items: center; gap: 6px; justify-self: start; max-width: 100%; position: relative; }
+.defaults-select-label { font-size: 12.5px; color: var(--text-3); }
+.defaults-select select, .defaults-select select.input {
+  width: auto; max-width: 100%; height: auto; padding: 2px 20px 2px 4px; margin-left: -4px; border: 0; border-radius: 6px; background: none; box-shadow: none;
+  font-size: 13.5px; font-weight: 600; color: var(--text);
+}
+.defaults-select select:hover { background: rgba(15, 17, 21, 0.05); }
+.defaults-select select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.defaults-select .icon { right: 2px; width: 14px; height: 14px; margin-top: -7px; }
+.defaults-select select, .defaults-select select.input { field-sizing: content; min-width: 0; flex: none; }
+
+/* The defaults set: labelled like Control and Fidelity, a white field like the notes picker, with room above. */
+.defaults-library { margin-top: 10px; }
+.defaults-select { display: grid; gap: 6px; justify-self: stretch; width: 100%; }
+.defaults-select-label { font-size: 12.5px; font-weight: 600; color: var(--text-3); }
+.defaults-select select, .defaults-select select.input {
+  field-sizing: fixed; width: 100%; margin: 0; padding: 6px 32px 6px 10px; height: auto;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--surface);
+  font-size: 13.5px; font-weight: 400; color: var(--text);
+}
+.defaults-select select:hover { background: var(--surface); border-color: var(--border-strong); }
+.defaults-select .icon { top: auto; bottom: 9px; right: 10px; margin-top: 0; width: 16px; height: 16px; }
+
+/* The set picker: subtle, like the header's switchers; its menu white and raised like theirs. */
+.defaults-select { position: relative; }
+.set-switch {
+  display: inline-flex; align-items: center; gap: 6px; justify-self: start; max-width: 100%; height: 30px; margin-left: -8px; padding: 0 8px;
+  border: 0; border-radius: 999px; background: none; font: inherit; font-size: 13.5px; color: var(--text); cursor: pointer; transition: background-color 120ms;
+}
+.set-switch:hover, .set-switch[aria-expanded="true"] { background: rgba(15, 17, 21, 0.05); }
+.set-switch .icon { width: 14px; height: 14px; color: var(--text-3); }
+.set-switch-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.set-menu { top: calc(100% + 4px); left: -8px; right: auto; min-width: 220px; z-index: 60; }
+.set-menu-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.set-menu-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.defaults-select .set-switch .icon { position: static; margin: 0; width: 14px; height: 14px; }
+/* The set picker runs the width of the column, its chevron at the far end. */
+.defaults-select .set-switch { justify-self: stretch; width: calc(100% + 16px); justify-content: space-between; border-radius: 8px; }
+.set-menu { left: -8px; right: -8px; min-width: 0; }
+/* What changed since the set, at the very foot of the Harness, on a light panel. */
+.approach > .defaults-edited { margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: rgba(15, 17, 21, 0.04); }
+.thread-rail .approach > .defaults-edited { border-top: 0; }

@@ -388,6 +388,11 @@ const MIGRATIONS: string[] = [
   ALTER TABLE rounds ADD COLUMN retry_of TEXT;
   ALTER TABLE rounds ADD COLUMN missing TEXT;
   `,
+  // 32: Which set from the designer's defaults library a thread's approach started from (or was last
+  // set to). "fragment" is Fragment's own set; anything else is one of the designer's.
+  `
+  ALTER TABLE threads ADD COLUMN defaults_set TEXT;
+  `,
 ];
 
 /** One database per project. Attachments and screenshots live beside it as files. */

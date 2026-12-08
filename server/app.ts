@@ -20,7 +20,7 @@ import { removeDirection, renewDirection } from "./direction.js";
 import { readReaction } from "./readings.js";
 import { acceptRuleSuggestion, dismissRuleSuggestion, suggestRules } from "./ruleSuggestions.js";
 import { answerAssumption, answerQuestion, askAfterPick, clearOpenQuestions, callOnContext, correctReading, fillAlternatives, skipQuestion, weighTradeoff } from "./questions.js";
-import { addRecipeItem, listRecipe, patchRecipeItem, removeRecipeItem, restoreDefaults } from "./recipe.js";
+import { addRecipeItem, defaultsLibrary, deleteDefaultsSet, listRecipe, patchRecipeItem, removeRecipeItem, renameDefaultsSet, restoreCovered, restoreDefaults, saveDefaultsSet, startWithDefaultsSet, useDefaultsSet } from "./recipe.js";
 import { addGoal, addTask, finishTask, listGoals, listTasks, patchGoal, patchTask, removeGoal, removeTask, skipTask, startTask, suggestGoals, suggestTasks } from "./plan.js";
 import { proposeManifestations, refreshSuggestions } from "./suggest.js";
 import { askForTangents, type TargetKind } from "./tangents.js";
@@ -62,6 +62,19 @@ app.get("/api/status", async (c) => {
 
 /** What model calls run on, for the whole app: the designer's Claude plan, or API credits. */
 app.get("/api/settings", async (c) => c.json({ provider: provider(), model: modelChoice(), hasApiKey: hasCredentials(), plan: await planStatus(c.req.query("fresh") === "1") }));
+
+/** The defaults library from the profile menu (no project): list, rename, delete, and what new threads start with. */
+app.get("/api/defaults-library", (c) => c.json(defaultsLibrary(null, null)));
+app.patch("/api/defaults-sets/:set", async (c) => {
+  const { name } = await c.req.json<{ name?: string }>();
+  try { renameDefaultsSet(c.req.param("set"), String(name ?? "")); } catch (e) { return c.json({ error: (e as Error).message }, 400); }
+  return c.json(defaultsLibrary(null, null));
+});
+app.delete("/api/defaults-sets/:set", (c) => { deleteDefaultsSet(c.req.param("set")); return c.json(defaultsLibrary(null, null)); });
+app.post("/api/defaults-sets/:set/start-with", (c) => {
+  try { startWithDefaultsSet(c.req.param("set")); } catch (e) { return c.json({ error: (e as Error).message }, 400); }
+  return c.json(defaultsLibrary(null, null));
+});
 
 app.patch("/api/settings", async (c) => {
   const { provider: next, model } = await c.req.json<{ provider?: string; model?: string }>();
@@ -1187,7 +1200,7 @@ api.post("/threads", async (c) => {
     `SELECT rounds.number, interpretations.position FROM drafts JOIN rounds ON rounds.id = drafts.round_id
      JOIN interpretations ON interpretations.id = drafts.interpretation_id WHERE drafts.id=?`,
   ).get(draft.id) as Row);
-  const branchName = from && origin ? `${from.name}, from ${origin.number}${String.fromCharCode(65 + origin.position)}` : "";
+  const branchName = from && origin ? `${from.name}, from round ${origin.number}` : "";
   db.transaction(() => {
     // Its fidelity: the one chosen, else its parent's for a branch, else the project's default.
     db.prepare(`INSERT INTO threads (id, name, statement, position, screen_id, fidelity, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`)
@@ -1203,7 +1216,7 @@ api.post("/threads", async (c) => {
           `INSERT INTO recipe_items (id, thread_id, kind, text, polarity, screen_id, source, origin, ref, key, scope, position, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COUNT(*) FROM recipe_items WHERE thread_id=?), ?)`,
         ).run(newId(), id, item.kind, item.text, item.polarity, item.screenId, item.source, item.origin, item.ref, item.key, item.scope, id, now());
       }
-      db.prepare(`UPDATE threads SET recipe_seeded=1 WHERE id=?`).run(id);
+      db.prepare(`UPDATE threads SET recipe_seeded=1, defaults_set=(SELECT defaults_set FROM threads WHERE id=?) WHERE id=?`).run(from.id, id);
     }
   })();
   if (draft) startRound(c.var.pid, draft.screen_id, { trigger: "pick", parentDraftId: draft.id, triggerReactionId: null, threadId: id });
@@ -1316,8 +1329,45 @@ api.post("/threads/:id/recipe", async (c) => {
 });
 
 api.post("/threads/:id/recipe/defaults", (c) => {
-  restoreDefaults(c.var.db, c.req.param("id"));
+  restoreDefaults(c.var.db, c.req.param("id"), c.req.query("which") || undefined);
   return c.json(listRecipe(c.var.db, c.req.param("id")));
+});
+
+/**
+ * The defaults library (for every project): its sets, and where a thread stands. Save a thread's
+ * approach as a set (new, or over one of yours), use a set on a thread (with what it replaced, for
+ * Undo), rename, delete, and choose the set new threads start with.
+ */
+const libraryErr = (c: any, e: unknown) => c.json({ error: (e as Error).message }, 400);
+api.get("/defaults-library", (c) => c.json(defaultsLibrary(c.var.db, c.req.query("thread") ?? null)));
+api.post("/threads/:id/defaults-sets", async (c) => {
+  const body = await c.req.json<{ name?: string; replaceId?: string }>().catch(() => ({}));
+  saveDefaultsSet(c.var.db, c.req.param("id"), body);
+  return c.json(defaultsLibrary(c.var.db, c.req.param("id")));
+});
+api.post("/threads/:id/defaults-sets/:set/use", (c) => {
+  try {
+    const before = useDefaultsSet(c.var.db, c.req.param("id"), c.req.param("set")) as unknown as { priorSet: string | null };
+    return c.json({ before: [...(before as unknown as unknown[])], priorSet: before.priorSet });
+  } catch (e) { return libraryErr(c, e); }
+});
+api.post("/threads/:id/defaults-sets/undo", async (c) => {
+  const body = await c.req.json<{ items: unknown[]; priorSet: string | null }>();
+  restoreCovered(c.var.db, c.req.param("id"), body.items as never, body.priorSet ?? null);
+  return c.json({ ok: true });
+});
+api.patch("/defaults-sets/:set", async (c) => {
+  const { name } = await c.req.json<{ name?: string }>();
+  try { renameDefaultsSet(c.req.param("set"), String(name ?? "")); } catch (e) { return libraryErr(c, e); }
+  return c.json(defaultsLibrary(c.var.db, c.req.query("thread") ?? null));
+});
+api.delete("/defaults-sets/:set", (c) => {
+  deleteDefaultsSet(c.req.param("set"));
+  return c.json(defaultsLibrary(c.var.db, c.req.query("thread") ?? null));
+});
+api.post("/defaults-sets/:set/start-with", (c) => {
+  try { startWithDefaultsSet(c.req.param("set")); } catch (e) { return libraryErr(c, e); }
+  return c.json(defaultsLibrary(c.var.db, c.req.query("thread") ?? null));
 });
 
 api.patch("/recipe/:id", async (c) => {

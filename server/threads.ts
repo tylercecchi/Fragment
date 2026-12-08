@@ -1,5 +1,5 @@
 import type Database from "better-sqlite3";
-import { asFidelity, FIDELITIES, type Fidelity, type Thread } from "../shared/types.js";
+import { asFidelity, designTitle, FIDELITIES, type Fidelity, type Thread } from "../shared/types.js";
 import { newId, now } from "./db.js";
 
 /**
@@ -109,14 +109,14 @@ export function notesForNextRound(db: Database.Database, screen: { includedNoteI
  * gone past. A redraw from notes or a start from another thread ends the line, and
  * everything before it is left as it was. Provocations are never on a line, so never gone past.
  */
-export function wentPast(db: Database.Database, screenId: string, threadId: string): Map<string, string> {
+export function wentPast(db: Database.Database, screenId: string, threadId: string, forModel = false): Map<string, string> {
   const rounds = db
     .prepare(`SELECT id, number, trigger, parent_draft_id, trigger_reaction_id FROM rounds WHERE screen_id=? AND thread_id=? ORDER BY number DESC`)
     .all(screenId, threadId) as Row[];
   const candidates = rounds.filter((r) => r.trigger !== "tangent");
   const byId = new Map(rounds.map((r) => [r.id, r]));
   const origin = db.prepare(
-    `SELECT drafts.round_id, interpretations.position FROM drafts JOIN interpretations ON interpretations.id = drafts.interpretation_id WHERE drafts.id=?`,
+    `SELECT drafts.round_id, interpretations.position, interpretations.label, interpretations.answer FROM drafts JOIN interpretations ON interpretations.id = drafts.interpretation_id WHERE drafts.id=?`,
   );
   const reaction = db.prepare(`SELECT mix_sources FROM reactions WHERE id=?`);
   const parentOf = (r: Row): { round: Row; name: string } | null => {
@@ -131,7 +131,8 @@ export function wentPast(db: Database.Database, screenId: string, threadId: stri
       const o = origin.get(id) as Row | undefined;
       const round = o && byId.get(o.round_id);
       if (round && round.number < r.number && (!best || round.number > best.round.number)) {
-        best = { round, name: `${String.fromCharCode(65 + o.position)} of round ${round.number}` };
+        // The model knows designs by letter (its round lists use them); the designer by title.
+        best = { round, name: forModel ? `${String.fromCharCode(65 + o.position)} of round ${round.number}` : `“${designTitle(o.label, o.answer, 40)}”, round ${round.number}` };
       }
     }
     return best;
