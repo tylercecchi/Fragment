@@ -4224,3 +4224,128 @@ body { letter-spacing: -0.003em; }
 @keyframes toast-timer { to { stroke-dashoffset: 37.7; } }
 @media (prefers-reduced-motion: reduce) { .toast-timer-ring { animation: none; } }
 .undo-bar { align-items: center; gap: 8px; }
+
+/*
+  Full size, for pointing: no sidebar. The design centred on the dimmed stage; a slim bar over it with
+  the design's title, previous/next and close; a card beside whatever's selected, to react, nudge or
+  save it; and a hint at the foot until something is.
+*/
+.fullsize.is-pointing .fullsize-scroll { padding: 68px 40px 96px; }
+.fullsize.is-pointing .fullsize-fit { position: relative; }
+.fullsize-bar {
+  position: fixed; top: 14px; left: 18px; right: 18px; z-index: 3; display: flex; align-items: center; gap: 12px;
+  color: rgba(255, 255, 255, 0.92); pointer-events: none;
+}
+.fullsize-bar > * { pointer-events: auto; }
+.fullsize-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; }
+.fullsize-count { flex: none; font-size: 12.5px; color: rgba(255, 255, 255, 0.55); }
+.fullsize-bar-actions { margin-left: auto; display: flex; gap: 4px; }
+.fullsize-bar .icon-button { width: 34px; height: 34px; border-radius: 999px; color: #fff; background: rgba(255, 255, 255, 0.1); }
+.fullsize-bar .icon-button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.2); }
+.fullsize-bar .icon-button:disabled { opacity: 0.35; }
+.fullsize-next .icon { transform: scaleX(-1); }
+
+.point-card {
+  position: absolute; z-index: 4; width: 320px; display: grid; gap: 10px; padding: 14px 14px 14px;
+  background: var(--surface); border-radius: 16px; box-shadow: 0 24px 60px -12px rgba(0, 0, 0, 0.45), 0 2px 8px rgba(0, 0, 0, 0.12);
+  animation: point-card-in 160ms cubic-bezier(.2, .8, .3, 1);
+}
+@keyframes point-card-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.point-card-at { margin: 0; padding-right: 28px; font-size: 12.5px; font-weight: 600; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.point-card-mode { display: grid; grid-template-columns: 1fr 1fr; }
+.point-card form { display: grid; gap: 8px; }
+.point-card textarea { font-size: 13.5px; resize: vertical; }
+.point-card-hint { margin: 0; font-size: 12px; }
+.point-card-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.point-card-save { display: inline-flex; align-items: center; gap: 6px; }
+.point-card-save .icon { width: 14px; height: 14px; }
+.point-card-close { position: absolute; top: 8px; right: 8px; width: 26px; height: 26px; color: var(--text-3); }
+
+.fullsize-hint {
+  position: fixed; left: 50%; bottom: 22px; z-index: 3; transform: translateX(-50%); margin: 0; padding: 9px 16px;
+  border-radius: 999px; background: rgba(20, 22, 28, 0.72); color: rgba(255, 255, 255, 0.9); font-size: 13px; white-space: nowrap;
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+}
+.point-card-mode-wrap { margin: 0; } .point-card-mode-wrap label { position: relative; }
+/* The selection card is placed in the window, clear of its edges. */
+.point-card { position: fixed; z-index: 5; }
+/* Its input reads at the context's body size; its switch matches the Harness switches (even halves, centred). */
+.point-card textarea.input, .point-card textarea.input.designer { font-size: 13.5px; line-height: 1.45; }
+.point-card .segmented-track { display: flex; width: 100%; }
+.point-card .segmented label { flex: 1; text-align: center; }
+
+/*
+  Hand off, readable: a header with its actions on the same row; sections as white panels without
+  borders; the brief as text, not boxes. Fields show no box until pointed at or clicked, and grow to
+  fit what they hold. Principle names read as headings; settled, open and questions as bulleted lists.
+*/
+.export-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px 32px; flex-wrap: wrap; }
+.export-head-text { flex: 1 1 420px; min-width: 0; }
+.export-actions { flex: none; display: grid; justify-items: end; gap: 8px; }
+.export-actions-buttons { display: flex; gap: 8px; align-items: center; }
+.export-actions .button { display: inline-flex; gap: 6px; align-items: center; text-decoration: none; }
+.export-status { font-size: 12.5px; color: var(--text-3); text-align: right; max-width: 34ch; }
+.export-bar { display: none; }
+
+.export-card { border-color: transparent; padding: 24px 28px; gap: 12px; }
+.export-card h2 { font-size: 17px; letter-spacing: -0.01em; }
+.export-card h3 { margin-top: 14px; font-size: 14px; font-weight: 600; color: var(--text); }
+.export-card > .hint { font-size: 13px; }
+
+/* The text: borderless until pointed at, outlined while editing, always its full length. */
+.brief-field { gap: 2px; }
+.brief-field .input, .brief-field textarea.input {
+  width: calc(100% + 16px); margin-left: -8px; padding: 4px 8px; border: 1px solid transparent; border-radius: 8px;
+  background: transparent; box-shadow: none; resize: none; field-sizing: content; min-height: 0;
+  font-size: 14px; line-height: 1.6; color: var(--text);
+}
+.brief-field .input:hover { background: rgba(15, 17, 21, 0.035); }
+.brief-field .input:focus { background: var(--surface); border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring); }
+.brief-field .brief-title, .brief-field input.brief-title { font-size: 15px; font-weight: 600; line-height: 1.4; }
+.brief-meta { gap: 10px; margin-top: 2px; font-size: 12px; color: var(--text-3); }
+.brief-meta .link { font-size: 12px; }
+
+/* Lists: principles spaced as short sections; the rest as bullets. */
+.brief-list { display: grid; gap: 18px; }
+.brief-list.is-bulleted { gap: 10px; }
+.brief-list.is-bulleted > .brief-field { position: relative; padding-left: 16px; }
+.brief-list.is-bulleted > .brief-field::before { content: ""; position: absolute; left: 2px; top: 0.95em; width: 5px; height: 5px; border-radius: 50%; background: var(--text-3); }
+.brief-add { margin-top: 2px; }
+.brief-add .input { border-color: transparent; background: transparent; padding-left: 0; font-size: 13.5px; }
+.brief-add .input:focus { border-color: var(--accent); background: var(--surface); padding-left: 8px; }
+.brief-add .button { display: none; }
+.brief-add:focus-within .button { display: inline-flex; }
+
+/* Whose words, the app's usual way: the model's draft in grey, yours in ink. The per-item caption
+   (whose, sources, Remove) shows only while you're editing that item. */
+.brief-field:not(.is-yours) .input { color: var(--model-ink); }
+.brief-field:not(.is-yours) .brief-title { color: var(--text); }
+.brief-field .input:focus { color: var(--text); }
+.brief-field .brief-meta { display: none; }
+.brief-field:focus-within .brief-meta { display: flex; }
+.brief-list { gap: 14px; }
+.brief-list.is-bulleted { gap: 6px; }
+
+/* What's included: no borders, like the rest. */
+.export-rail { border-color: transparent; }
+.export-rail .export-list li, .export-rail .export-list li.is-on { border-color: transparent; }
+.export-head { margin-bottom: 20px; }
+
+/* The Draw button's look, for other primary actions in dark ink (Download for a coding agent). */
+.button.bead-ink, .button.bead-ink:hover:not(:disabled) {
+  background: #151a2a; border-color: transparent; color: #fff;
+  text-shadow: 0 -1px 0 rgba(0, 0, 50, 0.35), 0 1px 0 rgba(255, 255, 255, 0.12);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 0 0 0.5px rgba(10, 12, 20, 0.6),
+    0 2px 4px rgba(15, 17, 21, 0.18),
+    0 8px 20px -10px rgba(15, 17, 30, 0.55);
+}
+.button.bead-ink:hover:not(:disabled) { background: #1d2337; }
+.button.bead-ink:active:not(:disabled) { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1), inset 0 1px 3px rgba(0, 0, 0, 0.45), 0 0 0 0.5px rgba(10, 12, 20, 0.6); }
+.button.bead-ink .icon { color: #fff; }
+/* Write it again: a quiet line under the download button, with its icon. */
+.export-actions-buttons { flex-direction: column; align-items: flex-end; gap: 10px; }
+.export-redraft { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; color: var(--text-2); }
+.export-redraft .icon { width: 14px; height: 14px; }

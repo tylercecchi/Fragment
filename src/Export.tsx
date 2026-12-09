@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { BriefSection, BriefSynthesis, ExportCandidate, ExportItem, ProjectExport } from "../shared/types";
 import { request, useAction, useResource } from "./api";
 import { Icon } from "./icons";
@@ -38,20 +38,16 @@ export function ExportView({ projectId, projectName }: { projectId: string; proj
       <IncludedRail base={base} candidates={candidates.data} error={candidates.error} chosen={chosen ?? new Map()} setChosen={setChosen}
         written={written} onStarted={(ex) => { setExportId(ex.id); setWritten(ex.items); }} />
       <div className="export-main">
-        <header className="export-head">
-          <h1>Hand off to a coding agent</h1>
-          <p className="hint">
-            A folder a coding agent, such as Claude Code, can build a full-fidelity, working prototype of {projectName} from: the concept, the strategy and
-            the direction behind your designs, with every design to build from. Everything in it says whose it is: your words, the model’s words you chose, or the model’s summary of your work.
-          </p>
-        </header>
         {exportId ? (
-          <BriefEditor key={exportId} base={base} exportId={exportId} />
+          <BriefEditor key={exportId} base={base} exportId={exportId} header={(actions) => <ExportHead projectName={projectName}>{actions}</ExportHead>} />
         ) : (
+          <>
+          <ExportHead projectName={projectName} />
           <section className="export-card export-empty">
             <h2>No brief yet</h2>
             <p className="hint">Choose what to hand off on the left, then write the brief. The model drafts it from your notes, picks, reasons and answers; you edit it before downloading.</p>
           </section>
+          </>
         )}
       </div>
     </div>
@@ -134,7 +130,23 @@ function IncludedRail({ base, candidates, error, chosen, setChosen, written, onS
 
 type Sources = Record<string, { kind: string; whose: string; text: string }>;
 
-function BriefEditor({ base, exportId }: { base: string; exportId: string }) {
+/** The hand-off page's header: what it makes, and (once there's a brief) downloading it or writing it again, on the same row. */
+function ExportHead({ projectName, children }: { projectName: string; children?: ReactNode }) {
+  return (
+    <header className="export-head">
+      <div className="export-head-text">
+        <h1>Hand off to a coding agent</h1>
+        <p className="hint">
+          A folder Claude Code or another coding agent can build a working prototype of {projectName} from: this brief, every design to
+          build from, your notes, rules and references, and how you got here.
+        </p>
+      </div>
+      {children}
+    </header>
+  );
+}
+
+function BriefEditor({ base, exportId, header }: { base: string; exportId: string; header: (actions?: ReactNode) => ReactNode }) {
   const url = `${base}/exports/${exportId}`;
   const ex = useResource<ProjectExport>(url, (x) => x.status === "writing");
   const sources = useResource<Sources>(ex.data?.status === "ready" ? `${url}/sources` : null);
@@ -151,14 +163,19 @@ function BriefEditor({ base, exportId }: { base: string; exportId: string }) {
   if (!ex.data) return null;
   if (ex.data.status === "writing") {
     return (
+      <>
+      {header()}
       <section className="export-card">
         <h2><Thinking>Writing the brief</Thinking></h2>
         <p className="hint">The model is reading everything behind your designs and drafting the concept, strategy and direction. This takes a minute or two.</p>
       </section>
+      </>
     );
   }
   if (ex.data.status === "failed" || !draft) {
     return (
+      <>
+      {header()}
       <section className="export-card">
         <h2>The brief wasn’t written</h2>
         <p className="error">{ex.data.error}</p>
@@ -166,6 +183,7 @@ function BriefEditor({ base, exportId }: { base: string; exportId: string }) {
           <button className="button primary" disabled={redraft.busy} onClick={() => void redraft.run(async () => { await request(`${url}/redraft`, "POST"); await ex.reload(); })}>Try again</button>
         </div>
       </section>
+      </>
     );
   }
 
@@ -181,17 +199,23 @@ function BriefEditor({ base, exportId }: { base: string; exportId: string }) {
     save({ ...draft, items: draft.items.map((i) => (i.screenId === screenId ? { ...i, ...patch } : i)) });
 
   return (
+    <>
+    {header(
+      <div className="export-actions">
+        <div className="export-actions-buttons">
+          <a className="button bead-ink" href={`${url}/download`} download>
+            <Icon name="handoff" /> Download for a coding agent
+          </a>
+          <button className="link export-redraft" disabled={redraft.busy} onClick={() => {
+            if (!window.confirm("Write the brief again from scratch? Your edits to this draft will be replaced.")) return;
+            void redraft.run(async () => { await request(`${url}/redraft`, "POST"); await ex.reload(); });
+          }}><Icon name="redo" /> Write it again</button>
+        </div>
+        {/* Only while saving, or if it fails. */}
+        {(saving.busy || saving.error) && <span className="export-status" role="status">{saving.busy ? "Saving…" : <span className="error">{saving.error}</span>}</span>}
+      </div>,
+    )}
     <div className="export-brief">
-      <div className="export-bar">
-        <a className="button primary" href={`${url}/download`} download>
-          <Icon name="handoff" /> Download for a coding agent
-        </a>
-        <button className="button quiet" disabled={redraft.busy} onClick={() => {
-          if (!window.confirm("Write the brief again from scratch? Your edits to this draft will be replaced.")) return;
-          void redraft.run(async () => { await request(`${url}/redraft`, "POST"); await ex.reload(); });
-        }}>Write it again</button>
-        <span className="hint">{saving.busy ? "Saving…" : saving.error ? <span className="error">{saving.error}</span> : "Edits save as you leave each field. What you change becomes yours."}</span>
-      </div>
 
       <section className="export-card">
         <h2>The concept</h2>
@@ -225,11 +249,8 @@ function BriefEditor({ base, exportId }: { base: string; exportId: string }) {
         <h2>Open questions</h2>
         <SectionList list={draft.openQuestions} sources={sources.data ?? undefined} onSave={(list) => setList("openQuestions", list)} addLabel="Add a question" />
       </section>
-      <p className="hint export-also">
-        The folder also has, without your editing: your notes and how they connect, each design to build from (image and HTML), its grid and interactions,
-        your rules and style defaults, the directions you set aside, how you got here round by round, your visual references, and a checklist.
-      </p>
     </div>
+    </>
   );
 }
 
@@ -248,11 +269,11 @@ function Field({ section, sources, rows = 2, onSave, onRemove }: {
   };
   const cited = section.cites.map((id) => sources?.[id]).filter(Boolean) as Sources[string][];
   return (
-    <div className={`brief-field ${section.edited ? "is-yours" : ""}`}>
+    <div className={`brief-field ${section.edited ? "is-yours" : ""} ${section.title !== undefined ? "is-titled" : ""}`}>
       {section.title !== undefined && (
-        <input className="input brief-title" value={title} placeholder="Principle" onChange={(e) => setTitle(e.target.value)} onBlur={commit} />
+        <input className="input brief-title" value={title} placeholder="Name this principle" aria-label="Principle" onChange={(e) => setTitle(e.target.value)} onBlur={commit} />
       )}
-      <textarea className={`input ${section.edited ? "designer" : ""}`} rows={rows} value={text} onChange={(e) => setText(e.target.value)} onBlur={commit} />
+      <textarea className={`input brief-text ${section.edited ? "designer" : ""}`} rows={rows} value={text} onChange={(e) => setText(e.target.value)} onBlur={commit} />
       <div className="brief-meta">
         <span className={`whose ${section.edited ? "is-yours" : ""}`}>{section.edited ? "Yours" : "The model’s draft"}</span>
         {!section.edited && cited.length > 0 && (
@@ -278,7 +299,7 @@ function SectionList({ list, titled, sources, onSave, addLabel }: {
 }) {
   const [adding, setAdding] = useState("");
   return (
-    <div className="brief-list">
+    <div className={`brief-list ${titled ? "is-titled" : "is-bulleted"}`}>
       {list.map((s, i) => (
         <Field key={i} section={s} sources={sources} onSave={(next) => onSave(list.map((x, j) => (j === i ? next : x)))}
           onRemove={() => onSave(list.filter((_, j) => j !== i))} />

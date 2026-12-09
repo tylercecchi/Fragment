@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { FRAMES, type Located, type Region } from "../shared/types";
 import { request, useAction } from "./api";
-import { DraftBadges, draftMarks, DraftDetails, markClasses } from "./Draft";
+import { DraftBadges, draftMarks, markClasses } from "./Draft";
+import { Icon } from "./icons";
 import { DraftIframe } from "./Frame";
 import { readReactionSoon } from "./readReaction";
 import { useScreen } from "./screenContext";
-import { findDraft, letter, shortPath, Thinking } from "./util";
+import { findDraft, letter, partName, shortPath, Thinking } from "./util";
 
 interface Selection {
   region: Region;
@@ -35,6 +36,8 @@ export function FullSize({ draftId, onMove, onClose }: { draftId: string; onMove
   const [selection, setSelection] = useState<Selection | null>(null);
   const [drag, setDrag] = useState<{ x: number; y: number; region: Region } | null>(null);
   const [text, setText] = useState("");
+  // What to do with the selected part: a reaction to it, or a nudge that draws variations changing it.
+  const [mode, setMode] = useState<"react" | "nudge">("react");
   const [saved, setSaved] = useState<string | null>(null);
   const action = useAction();
   const measuring = useAction();
@@ -48,6 +51,32 @@ export function FullSize({ draftId, onMove, onClose }: { draftId: string; onMove
     observer.observe(stage);
     return () => observer.disconnect();
   }, [stage]);
+  // The card beside the selection, placed in the window (not the design) so it never falls off the view:
+  // right of the selection if there's room, else left, else over it; kept within the window's edges.
+  const selBox = useRef<HTMLDivElement>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const [cardAt, setCardAt] = useState<{ left: number; top: number } | null>(null);
+  useLayoutEffect(() => {
+    if (!selection) { setCardAt(null); return; }
+    const place = () => {
+      const box = selBox.current?.getBoundingClientRect();
+      if (!box) return;
+      const w = 320, gap = 14, edge = 16, top0 = 64;
+      const h = cardRef.current?.offsetHeight ?? 260;
+      const vw = window.innerWidth, vh = window.innerHeight;
+      let left = box.right + gap;
+      if (left + w > vw - edge) left = box.left - gap - w;
+      if (left < edge) left = Math.min(Math.max(edge, box.left), vw - edge - w);
+      const top = Math.min(Math.max(top0, box.top), vh - edge - h);
+      setCardAt((at) => (at && at.left === left && at.top === top ? at : { left, top }));
+    };
+    place();
+    const scroller = stage;
+    scroller?.addEventListener("scroll", place, { passive: true });
+    window.addEventListener("resize", place);
+    const raf = requestAnimationFrame(place); // again once the card has its height
+    return () => { scroller?.removeEventListener("scroll", place); window.removeEventListener("resize", place); cancelAnimationFrame(raf); };
+  }, [selection, stage, stageWidth]);
 
   useEffect(() => {
     dialog.current?.showModal();
@@ -129,19 +158,42 @@ export function FullSize({ draftId, onMove, onClose }: { draftId: string; onMove
     });
   };
 
+  const sendNudge = () => {
+    if (!selection || !text.trim()) return;
+    void action.run(async () => {
+      const posted = await request(`${base}/drafts/${current.draft.id}/nudge`, "POST", { text, region: selection.region });
+      setSelection(null);
+      setText("");
+      await reload();
+      readReactionSoon(base, posted, reload);
+      dialog.current?.close();
+    });
+  };
+
   const savePart = () => {
     if (!selection) return;
     void action.run(async () => {
       await request(`${base}/drafts/${current.draft.id}/parts`, "POST", { region: selection.region });
-      setSaved(selection.located ? shortPath(selection.located.elementPath) : "That part");
+      setSaved(selection.located ? partName(selection.located) : "That part");
       setSelection(null);
+      setText("");
     });
   };
 
   const shown = drag?.region ?? selection?.region ?? null;
 
   return (
-    <dialog ref={dialog} className="fullsize" onClose={onClose} aria-label={current.interpretation.answer ?? current.interpretation.label}>
+    <dialog ref={dialog} className="fullsize is-pointing" onClose={onClose} aria-label={current.interpretation.answer ?? current.interpretation.label}
+      onCancel={(e) => { if (selection) { e.preventDefault(); setSelection(null); setText(""); } }}>
+      {/* A slim bar over the stage: which of the round's designs this is, moving between them, closing. */}
+      <header className="fullsize-bar">
+        <span className="fullsize-count">{index + 1} of {ready.length}</span>
+        <span className="fullsize-bar-actions">
+          <button className="icon-button" disabled={!ready[index - 1]} onClick={() => onMove(ready[index - 1]!.draft.id)} aria-label="Previous design" title="Previous (←)"><Icon name="back" /></button>
+          <button className="icon-button fullsize-next" disabled={!ready[index + 1]} onClick={() => onMove(ready[index + 1]!.draft.id)} aria-label="Next design" title="Next (→)"><Icon name="back" /></button>
+          <button ref={closeButton} className="icon-button" onClick={() => dialog.current?.close()} aria-label="Close" title="Close (Esc)"><Icon name="close" /></button>
+        </span>
+      </header>
       <div
         ref={setStage}
         className="fullsize-scroll"
@@ -178,7 +230,7 @@ export function FullSize({ draftId, onMove, onClose }: { draftId: string; onMove
               ) : null,
             )}
             {shown && (
-              <div className="point-box current" style={{ left: shown.x, top: shown.y, width: shown.width, height: shown.height }} />
+              <div ref={selBox} className="point-box current" style={{ left: shown.x, top: shown.y, width: shown.width, height: shown.height }} />
             )}
             {canPoint && (
               <div
@@ -215,78 +267,47 @@ export function FullSize({ draftId, onMove, onClose }: { draftId: string; onMove
             )}
           </div>
         </div>
-        </div>
-      </div>
-      <aside className="fullsize-side">
-        <div className="fullsize-nav">
-          <button className="button quiet" disabled={!ready[index - 1]} onClick={() => onMove(ready[index - 1]!.draft.id)}>
-            Previous
-          </button>
-          <button className="button quiet" disabled={!ready[index + 1]} onClick={() => onMove(ready[index + 1]!.draft.id)}>
-            Next
-          </button>
-          <button className="button quiet" onClick={() => openContext(round.id)} title="Everything the model was sent for this round">
-            Context
-          </button>
-          <button ref={closeButton} className="button quiet" onClick={() => dialog.current?.close()}>
-            Close
-          </button>
-        </div>
-
-        <section className="pointing" aria-label="Point at the draft">
-          {!canPoint && (
-            <p className="hint">{measuring.error ? `Can't point at this draft: ${measuring.error}` : <Thinking>Getting the draft ready to point at.</Thinking>}</p>
-          )}
-          {canPoint && !selection && !saved && <p className="hint">Click or drag on the draft to react to one part of it or save it.</p>}
-          {saved && !selection && (
-            <p className="hint">
-              Saved {saved} to Bookmarks.
-            </p>
-          )}
-          {selection && (
-            <>
-              <p className="pointing-at">
-                {selection.located
-                  ? `Pointing at ${shortPath(selection.located.elementPath)}`
-                  : selection.error
-                    ? selection.error
-                    : <Thinking>Finding what’s there</Thinking>}
+        {/* Beside the selection: what's selected, and what to do with it. */}
+        {selection && (() => {
+          return (
+            <div ref={cardRef} className="point-card" style={{ left: cardAt?.left ?? -9999, top: cardAt?.top ?? 0 }} role="dialog" aria-label="The selected part">
+              <p className="point-card-at">
+                {selection.located ? partName(selection.located) : selection.error ? selection.error : <Thinking>Finding what’s there</Thinking>}
               </p>
-              <form className="inline-form stacked" onSubmit={savePoint}>
-                <textarea
-                  className="input designer"
-                  autoFocus
-                  rows={2}
-                  aria-label="Your reaction to this part"
-                  placeholder="this brings the anxiety back"
-                  value={text}
-                  onChange={(e) => setText(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) savePoint(e);
-                  }}
-                />
-                <div className="actions">
-                  <button className="button primary" disabled={action.busy || !text.trim()}>
-                    Add reaction
-                  </button>
-                  <button type="button" className="button quiet" onClick={() => setSelection(null)}>
-                    Cancel
+              <div className="segmented point-card-mode-wrap">
+                <div className="segmented-track point-card-mode" role="radiogroup" aria-label="What to do with it">
+                  <label><input type="radio" name="point-mode" checked={mode === "react"} onChange={() => setMode("react")} /><span>React</span></label>
+                  <label><input type="radio" name="point-mode" checked={mode === "nudge"} onChange={() => setMode("nudge")} /><span>Nudge</span></label>
+                </div>
+              </div>
+              <form onSubmit={(e) => { e.preventDefault(); mode === "react" ? savePoint(e) : sendNudge(); }}>
+                <textarea className="input designer" autoFocus rows={3} value={text} onChange={(e) => setText(e.target.value)}
+                  aria-label={mode === "react" ? "Your reaction to this part" : "How to change this part"}
+                  placeholder={mode === "react" ? "What you see here, e.g. this brings the anxiety back" : "How it should change, e.g. make this the first thing you see"}
+                  onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); mode === "react" ? savePoint(e) : sendNudge(); } }} />
+                <p className="hint point-card-hint">{mode === "react" ? "Kept as direction for the next rounds." : "Draws 3 variations of this design that change this part."}</p>
+                <div className="point-card-actions">
+                  <button className="button primary small" disabled={action.busy || !text.trim()}>{mode === "react" ? "Add reaction" : "Draw 3 with this nudge"}</button>
+                  <button type="button" className="button small point-card-save" disabled={action.busy} onClick={savePart} title="Keep this part in Bookmarks, to mix or use on another screen">
+                    <Icon name="bookmark" /> Save to Bookmarks
                   </button>
                 </div>
               </form>
-              <div className="save-part">
-                <button type="button" className="button" disabled={action.busy} onClick={savePart}>
-                  Save this part
-                </button>
-                <span className="hint">Keeps it on the Bookmarks shelf, to mix or use on another screen.</span>
-              </div>
+              <button type="button" className="icon-button point-card-close" onClick={() => { setSelection(null); setText(""); }} aria-label="Clear the selection" title="Clear (Esc)"><Icon name="close" /></button>
               {action.error && <p className="error">{action.error}</p>}
-            </>
-          )}
-        </section>
-
-        <DraftDetails key={current.draft.id} round={round} draft={current.draft} interpretation={current.interpretation} compact />
-      </aside>
+            </div>
+          );
+        })()}
+        </div>
+      </div>
+      {/* Nothing selected: how to start. After saving: where it went. */}
+      {!selection && (
+        <p className="fullsize-hint" role="status">
+          {!canPoint
+            ? (measuring.error ? `Can't select on this design: ${measuring.error}` : <Thinking>Getting the design ready to select on</Thinking>)
+            : saved ? `Saved ${saved} to Bookmarks.` : "Click or drag on the design to select part of it, then react, nudge, or save it."}
+        </p>
+      )}
     </dialog>
   );
 }

@@ -104,3 +104,25 @@ export function Thinking({ children }: { children: React.ReactNode }) {
 export function leadIn(goal: string): string {
   return /^(How|What|Where|Which|Whether|Why|When|Who|The|A|An)\b/.test(goal) ? goal[0]!.toLowerCase() + goal.slice(1) : `“${goal}”`;
 }
+
+/**
+ * What a selected part of a design is, in words a designer reads: its visible text and what kind of
+ * thing it is (“Add both · $9.75” button, an image, a list), falling back to its position in the page.
+ */
+export function partName(located: { elementPath: string; elementHtml: string } | null): string {
+  if (!located) return "";
+  const html = located.elementHtml ?? "";
+  const tag = (html.match(/^\s*<([a-z0-9-]+)/i)?.[1] ?? "").toLowerCase();
+  const kinds: Record<string, string> = {
+    button: "button", a: "link", input: "field", textarea: "field", select: "menu", img: "image", svg: "graphic", nav: "navigation",
+    ul: "list", ol: "list", li: "item", header: "header", footer: "footer", form: "form", table: "table", label: "label",
+    h1: "heading", h2: "heading", h3: "heading", h4: "heading", h5: "heading", h6: "heading",
+  };
+  const kind = kinds[tag] ?? "";
+  const text = html.replace(/<(script|style)[\s\S]*?<\/\1>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+  if (text) {
+    const clipped = text.length > 44 ? `${text.slice(0, 43).trimEnd()}…` : text;
+    return kind ? `“${clipped}” ${kind}` : `“${clipped}”`;
+  }
+  return kind ? `A ${kind}` : shortPath(located.elementPath);
+}

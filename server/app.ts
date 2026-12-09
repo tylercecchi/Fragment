@@ -766,7 +766,8 @@ const busy = (c: { var: { db: ReturnType<typeof projectDb> } }, screenId: string
 
 api.post("/drafts/:id/nudge", async (c) => {
   // One nudge or several drawn together. Several are stored as one reaction, a line each.
-  const body = await c.req.json<{ text?: string; texts?: string[] }>();
+  // A nudge can be about one part of the design (a region selected on it), like a point.
+  const body = await c.req.json<{ text?: string; texts?: string[]; region?: Region }>();
   const texts = (body.texts ?? [body.text ?? ""]).filter((t) => typeof t === "string").map((t) => t.replace(/\s+/g, " ").trim()).filter(Boolean);
   if (texts.length === 0) return c.json({ error: "Say how to nudge it." }, 400);
   const text = texts.join("\n");
@@ -774,7 +775,13 @@ api.post("/drafts/:id/nudge", async (c) => {
   if (!draft) return c.json({ error: "Draft not found." }, 404);
   const blocked = busy(c, draft.screen_id, draft.thread_id);
   if (blocked) return c.json({ error: blocked }, 409);
-  const reactionId = insertReaction(c.var.db, draft.id, "nudge", text);
+  let at: Parameters<typeof insertReaction>[4] | undefined;
+  if (body.region && isRegion(body.region)) {
+    const id = newId();
+    const { located, area, crop } = await capturePoint(c.var.pid, draft.id, body.region, id);
+    at = { id, region: area, elementPath: located.elementPath, elementHtml: located.elementHtml, crop };
+  }
+  const reactionId = insertReaction(c.var.db, draft.id, "nudge", text, at);
   startRound(c.var.pid, draft.screen_id, { trigger: "nudge", parentDraftId: draft.id, triggerReactionId: reactionId, threadId: draft.thread_id });
   return c.json({ ok: true, id: reactionId });
 });

@@ -386,9 +386,12 @@ function startBlocks(db: Database.Database, start: RoundStart): BundleBlock[] {
     ];
     if (parent.screenshot) blocks.push({ kind: "image", file: path.join("screenshots", parent.screenshot), mediaType: "image/png" });
     if (start.trigger === "nudge") {
-      const nudge = db.prepare(`SELECT text FROM reactions WHERE id=?`).get(start.triggerReactionId) as Row | undefined;
+      const nudge = db.prepare(`SELECT text, element_path, element_html FROM reactions WHERE id=?`).get(start.triggerReactionId) as Row | undefined;
       const said: string[] = String(nudge?.text ?? "").split("\n");
-      blocks.push({ kind: "text", text: `<nudge>\n${said.length > 1 ? said.map((t) => `- ${t}`).join("\n") : said[0]}\n</nudge>` });
+      // About one part: which element, and its markup, so the change lands there.
+      const about = nudge?.element_path ? ` about="${String(nudge.element_path).replace(/"/g, "'")}"` : "";
+      const markup = nudge?.element_html ? `\nThe part they mean, in the design's markup:\n${nudge.element_html}` : "";
+      blocks.push({ kind: "text", text: `<nudge${about}>\n${said.length > 1 ? said.map((t) => `- ${t}`).join("\n") : said[0]}${markup}\n</nudge>` });
     }
     return blocks;
   }
