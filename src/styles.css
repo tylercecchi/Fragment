@@ -65,7 +65,7 @@ button, input, textarea, select { font: inherit; color: inherit; }
   min-height: 34px; padding: 0 12px;
   border: 1px solid var(--border-strong); border-radius: var(--radius);
   background: var(--surface); box-shadow: var(--shadow-s);
-  font-weight: 500; font-size: 13.5px; text-decoration: none; white-space: nowrap; cursor: pointer;
+  font-weight: 600; font-size: 13.5px; text-decoration: none; white-space: nowrap; cursor: pointer;
 }
 .button:hover:not(:disabled) { background: #f9fafb; }
 .button:disabled { opacity: .5; cursor: default; }
@@ -4349,3 +4349,88 @@ body { letter-spacing: -0.003em; }
 .export-actions-buttons { flex-direction: column; align-items: flex-end; gap: 10px; }
 .export-redraft { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; color: var(--text-2); }
 .export-redraft .icon { width: 14px; height: 14px; }
+
+/* Your reactions: each in its own outlined container, set apart from the model's white context cards. */
+.draft-details section[aria-label="Your reactions"] { display: grid; gap: 8px; }
+.draft-details section[aria-label="Your reactions"] > .details-heading { margin: 0; }
+.draft-details section[aria-label="Your reactions"] .comments { gap: 6px; }
+.draft-details section[aria-label="Your reactions"] .comments > li {
+  position: relative; padding: 12px 40px 12px 14px; border: 1px solid var(--border-strong); border-radius: var(--radius-xl);
+  background: transparent; font-size: 13.5px;
+}
+.draft-details section[aria-label="Your reactions"] .comments > li.reaction-nudge { padding-right: 14px; }
+.reaction-remove { position: absolute; top: 6px; right: 6px; width: 26px; height: 26px; color: var(--text-3); }
+.reaction-remove:hover { color: var(--text); }
+.reaction-remove .icon { width: 14px; height: 14px; }
+.reaction-actions { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px; margin-top: 6px; }
+.reaction-actions:empty { display: none; }
+.comments .reaction-actions .link, .comments .reaction-actions .promote-row { display: inline-flex; gap: 12px; margin: 0; }
+.draft-details section[aria-label="Your reactions"] .link { text-decoration: none; color: var(--text-2); }
+.draft-details section[aria-label="Your reactions"] .link:hover { color: var(--accent); }
+.draft-details section[aria-label="Your reactions"] .reaction-draw { justify-self: start; }
+.draft-details section[aria-label="Your reactions"] .link { font-weight: 600; }
+/* Waiting nudges: one outlined container, a line each with its own ×, and the draw button under them. */
+.draft-details section[aria-label="Your reactions"] .waiting-box {
+  display: grid; gap: 8px; justify-items: start; padding: 12px 14px;
+  border: 1px solid var(--border-strong); border-radius: var(--radius-xl); font-size: 13.5px;
+}
+.waiting-lines { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; width: 100%; }
+.waiting-lines li { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.waiting-lines .reaction-remove { position: static; flex: none; margin: -4px -6px 0 0; }
+.waiting-box > .button { margin-top: 4px; }
+
+/* The ⋯ menu's nudge: the full-size view's card, opening under the design's actions instead of a section above it. */
+.draft-actions { position: relative; }
+.point-card.nudge-popover { position: absolute; top: calc(100% + 8px); right: 0; z-index: 20; }
+/* Inside the toolbar the buttons are flat; the popover's own button keeps its fill. */
+.draft-actions .nudge-popover .button.primary,
+.focus .design-bar-wrap .draft-actions .nudge-popover .button.primary {
+  min-height: 30px; padding: 0 12px; background: var(--text); border-color: var(--text); color: #fff; box-shadow: none;
+}
+.focus .design-bar-wrap .draft-actions .nudge-popover .button.primary:hover:not(:disabled) { background: #1f2937; }
+.draft-actions .nudge-popover .button.primary:disabled { opacity: .45; }
+
+/* The ⋯ menu's tangents: the canvas's tangents popover, opening under the design's actions. */
+.canvas-popover.design-tangent-popover { position: absolute; top: calc(100% + 8px); right: 0; z-index: 20; white-space: normal; }
+/* The toolbar's flat buttons stop at its popovers: theirs keep their own look. */
+.focus .design-bar-wrap .draft-actions .design-tangent-popover .button {
+  min-height: 30px; padding: 0 10px; border: 1px solid var(--border-strong); background: var(--surface); box-shadow: var(--shadow-s);
+}
+.focus .design-bar-wrap .draft-actions .design-tangent-popover .button.quiet { border-color: transparent; background: none; box-shadow: none; }
+.focus .design-bar-wrap .draft-actions .design-tangent-popover .button:hover:not(:disabled) { background: var(--subtle); }
+
+/* A small spinner at the end of a menu line that's being worked on. */
+.spinner {
+  width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--border-strong); border-top-color: var(--text-2);
+  animation: spin 0.7s linear infinite; flex: none;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2s; } }
+.menu-item.has-spinner { position: relative; padding-right: 32px; }
+.menu-spinner { position: absolute; right: 10px; top: 50%; margin-top: -7px; }
+.menu-item.has-spinner:disabled { cursor: default; opacity: 1; }
+
+/* Needs you: what kind of call each one is, and a count of the rest. */
+.needs-kind { display: block; margin-bottom: 6px; font-size: 12px; font-weight: 600; color: var(--text-3); }
+.needs-more {
+  justify-self: start; display: inline-flex; align-items: center; gap: 6px; margin-top: 2px;
+  font-weight: 600; text-decoration: none; color: var(--text-2);
+}
+.needs-more:hover { color: var(--accent); }
+
+/* Trade-offs in Needs you: their chips in a row from the left edge, like an assumption's options. */
+.needs-you-list .tradeoff-verdicts, .needs-you-list .tradeoff-yours {
+  margin-left: 0; justify-content: flex-start; flex-wrap: wrap; gap: 4px 6px; margin-top: 6px;
+}
+/* The rest of Needs you: a full-width rule, the count centred under it. */
+.needs-you .needs-more {
+  justify-self: stretch; display: block; width: 100%; margin-top: 4px; padding-top: 12px;
+  border-top: 1px solid var(--hairline); text-align: center;
+}
+/* Needs you: Gets / Gives up start at the card's edge, in line with the label and the chips. */
+.needs-you-list .ctx-bet { padding: 0; gap: 6px; }
+.needs-you-list .ctx-bet > div { grid-template-columns: 64px minmax(0, 1fr); }
+
+/* The option that fills the thread's one slot: a quiet line under its summary. */
+.design-slot { margin: -8px 0 16px; font-size: 13px; line-height: 1.45; color: var(--text-2); }
+.design-slot .ctx-label { font-weight: 600; color: var(--text-3); margin-right: 4px; }

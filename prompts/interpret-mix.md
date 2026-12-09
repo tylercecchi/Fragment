@@ -7,7 +7,7 @@ First, name one axis the combinations differ on: the real question the mix raise
 Then write the combinations:
 
 - Each keeps every selected part recognizable, and settles how the parts fit together differently.
-- Set `exaggerated` to false on all of them.
+- Set `fillsSlot` to false on all of them.
 - Ignore the axis and slots in `<recipe>`, which are for fresh rounds. Follow its rules.
 - `label`: three to six words naming how this combination fits the parts together.
 - `rationale`: one or two sentences on what this combination takes from each source and what gives way. Describe the attempt. Do not claim it works.

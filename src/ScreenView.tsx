@@ -591,12 +591,17 @@ function ProjectGoal({ base, goal: saved }: { base: string; goal: string }) {
 /** What the thread works toward, in the designer's words. Saves when the field is left. */
 function ThreadGoal({ base, thread, onChanged }: { base: string; thread: Thread; onChanged: () => Promise<void> }) {
   const [goal, setGoal] = useState(thread.statement);
+  // When the goal changes from elsewhere (a reaction added to it), show it, unless you're typing here.
+  const field = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (document.activeElement !== field.current) setGoal(thread.statement);
+  }, [thread.statement]);
   const action = useAction();
   const tip = "The direction this thread works toward. Every design in it aims at this and the project goal. A list works too, one goal per line.";
   return (
     <label className="field rail-goal">
       <span className="rail-heading" title={tip}>Thread goal <span className="tip" title={tip}>?</span></span>
-      <textarea className="input designer" rows={3} placeholder="Calm money: nothing is urgent, the app speaks once a week."
+      <textarea ref={field} className="input designer" rows={3} placeholder="Calm money: nothing is urgent, the app speaks once a week."
         value={goal} onChange={(e) => setGoal(e.target.value)}
         onBlur={() => goal !== thread.statement && void action.run(async () => {
           await request(`${base}/threads/${thread.id}`, "PATCH", { statement: goal });

@@ -171,20 +171,18 @@ test("fidelity is chosen when a screen or thread starts; a branch keeps its pare
   assert.ok(fake.requests.slice(0, mark).some((r) => JSON.stringify(r).includes("Draw it at full fidelity")), "full rounds are told so");
 });
 
-test("recipe: promoting from rounds shapes the next ones; removing the exaggerated slot removes it", async () => {
+test("recipe: promoting from rounds shapes the next ones; removing the exaggerated slot removes it; there is no standing axis", async () => {
   const { base, url, main, screenId } = await screen();
   let d = await call<ScreenDetail>(url);
   const round = d.rounds[0]!;
   const draft = round.drafts[1]!;
-  await call(`${base}/threads/${main.id}/recipe`, "POST", { kind: "axis", text: round.axis, screenId, ref: `axis:${round.id}`, origin: "Round 1 on Home" });
-  await call(`${base}/threads/${main.id}/recipe`, "POST", { kind: "axis", text: "How loud the number is", screenId, ref: "axis:other", origin: "Round 1 on Home" });
+  await assert.rejects(call(`${base}/threads/${main.id}/recipe`, "POST", { kind: "axis", text: round.axis, screenId, ref: `axis:${round.id}`, origin: "Round 1 on Home" }), /what kind of item/);
   await call(`${base}/drafts/${draft.id}/reject`, "POST", { text: "Reads like a spreadsheet" });
   const reject = (await call<ScreenDetail>(url)).rounds[0]!.reactions.find((r) => r.kind === "reject")!;
   await call(`${base}/threads/${main.id}/recipe`, "POST", { kind: "rule", polarity: "dont", text: reject.text, ref: `rule:${reject.id}`, origin: "Your rejection of B, round 1 on Home" });
   await assert.rejects(call(`${base}/threads/${main.id}/recipe`, "POST", { kind: "rule", text: "again", ref: `rule:${reject.id}`, origin: "x" }), /already in the recipe/);
 
   let recipe = await call<RecipeItem[]>(`${base}/threads/${main.id}/recipe`);
-  assert.deepEqual(recipe.filter((i) => i.kind === "axis").map((i) => i.text), ["How loud the number is"], "one axis at a time on a screen");
   const rule = recipe.find((i) => i.kind === "rule")!;
   assert.deepEqual([rule.source, rule.polarity, rule.origin], ["promoted", "dont", "Your rejection of B, round 1 on Home"]);
   await call(`${base}/recipe/${rule.id}`, "PATCH", { text: "Never a table of numbers" });
@@ -196,7 +194,7 @@ test("recipe: promoting from rounds shapes the next ones; removing the exaggerat
   const fresh = d.rounds[0]!;
   assert.equal(fresh.interpretations.filter((i) => i.exaggerated).length, 0, "no exaggerated slot, no exaggerated option");
   const bundle = await bundleOf(base, fresh.id);
-  assert.match(bundle, /The options differ on: How loud the number is/);
+  assert.doesNotMatch(bundle, /The options differ on/);
   assert.match(bundle, /Don't: Never a table of numbers \(the designer's\)/);
   assert.doesNotMatch(bundle, /Slot \[exaggerated\]/);
 
@@ -217,4 +215,31 @@ test("recipe: a branch makes options the way its parent did; other threads keep 
   await until(`${url}?thread=${branch.id}`, 1);
   await call(`${base}/threads/${branch.id}`, "DELETE");
   assert.ok(!(await call<Thread[]>(`${base}/threads?all=1`)).some((t) => t.id === branch.id), "a thread with a recipe deletes cleanly");
+});
+
+test("recipe: one slot at a time, and the option that fills it says so", async () => {
+  const { base, url, main } = await screen();
+  await call(`${base}/threads/${main.id}/recipe`, "POST", { kind: "slot", text: "One with no numbers at all" });
+  const recipe = await call<RecipeItem[]>(`${base}/threads/${main.id}/recipe`);
+  assert.deepEqual(recipe.filter((i) => i.kind === "slot").map((i) => i.text), ["One with no numbers at all"], "a new slot takes the last one's place");
+
+  await call(`${url}/start`, "POST", { threadId: main.id });
+  const fresh = (await until(url, 2)).rounds[0]!;
+  const filling = fresh.interpretations.filter((i) => i.slot);
+  assert.equal(filling.length, 1, "exactly one option fills it");
+  assert.equal(filling[0]!.slot, "One with no numbers at all");
+  assert.equal(fresh.interpretations.filter((i) => i.exaggerated).length, 0, "a slot of the designer's isn't the exaggerated one");
+  assert.match(await bundleOf(base, fresh.id), /Slot, exactly one option fills it: One with no numbers at all/);
+
+  // A reply where no option fills the slot is retried, then fails.
+  const none = { axis: "x", understood: [], interpretations: [0, 1, 2, 3].map((n) => ({ label: `L${n}`, answer: "a", rationale: "r", noteIds: [], manifestationIds: [], fillsSlot: false })) };
+  fake.interpretReplies.push(none, none);
+  await call(`${url}/start`, "POST", { threadId: main.id });
+  let failed = (await call<ScreenDetail>(url)).rounds[0]!;
+  for (let i = 0; i < 400 && (failed.number !== 3 || failed.status !== "failed"); i++) {
+    await new Promise((r) => setTimeout(r, 50));
+    failed = (await call<ScreenDetail>(url)).rounds[0]!;
+  }
+  assert.equal(failed.status, "failed");
+  assert.match(failed.error!, /0 options filling the slot instead of 1/);
 });

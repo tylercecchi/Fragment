@@ -3,7 +3,7 @@ import { useScreen, type Promotion } from "./screenContext";
 
 /**
  * Lifts something from a round into the thread's recipe, so every round after follows it.
- * Shown right where the thing appears: an axis, a design, a reason, one of the model's choices.
+ * Shown right where the thing appears: a design, a reason, one of the model's choices.
  */
 /** Where a promoted item went, named as the thread rail names it. */
 const placed = (kind: string) =>

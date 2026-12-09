@@ -279,6 +279,8 @@ export interface Interpretation {
   noteIds: string[];
   manifestations: UsedManifestation[];
   exaggerated: boolean;
+  /** The thread's slot this option fills, in its words when drawn. The exaggerated one also sets exaggerated. */
+  slot: string | null;
   source: "tool" | "designer";
   status: Status;
   /** This option's answer to the round's question, in a short phrase, so the options can be compared. */
@@ -751,7 +753,7 @@ export function planFrames(parts: ProcessPart[]): PlannedFrame[] {
  * axis: what a fresh round's options differ on. slot: a kind of option a fresh round must
  * include. rule: something every design must or mustn't do. guide: drawing guidance.
  */
-export type RecipeKind = "axis" | "slot" | "rule" | "guide";
+export type RecipeKind = "slot" | "rule" | "guide";
 
 export interface RecipeItem {
   id: string;

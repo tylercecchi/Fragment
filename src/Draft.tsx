@@ -4,8 +4,9 @@ import { designTitle, FRAMES, type Draft, type TradeoffVerdict, type DraftSource
 import { request, useAction } from "./api";
 import { DraftIframe, Frame, LiveDesign } from "./Frame";
 import { Icon } from "./icons";
-import { DesignTangents } from "./BetweenRounds";
+import { DesignTangents, DesignTangentsPopover } from "./BetweenRounds";
 import { useScreen } from "./screenContext";
+import { nudgeRequest, usePendingNudges } from "./pendingNudges";
 import { Promote } from "./Promote";
 import { VERDICTS } from "./verdicts";
 import { AnswerChip, ContextCall, Said, type Tone } from "./ContextCall";
@@ -34,27 +35,6 @@ export function SourceNotes({ ids, notes, onShowNote }: { ids: string[]; notes: 
       ))}
     </ul>
   );
-}
-
-/** Nudges written but not drawn yet, kept per draft so they survive closing the panel or reloading. */
-const NUDGES_CHANGED = "fragment:nudges";
-function usePendingNudges(draftId: string): [string[], (next: string[]) => void] {
-  const key = `fragment.nudges.${draftId}`;
-  const read = () => JSON.parse(localStorage.getItem(key) ?? "[]") as string[];
-  const [nudges, setState] = useState<string[]>(read);
-  // The toolbar's nudge panel and the reactions beside the design show the same waiting nudges.
-  useEffect(() => {
-    const onChange = (e: Event) => (e as CustomEvent<string>).detail === draftId && setState(read());
-    window.addEventListener(NUDGES_CHANGED, onChange);
-    return () => window.removeEventListener(NUDGES_CHANGED, onChange);
-  }, [draftId]);
-  const set = (next: string[]) => {
-    setState(next);
-    if (next.length) localStorage.setItem(key, JSON.stringify(next));
-    else localStorage.removeItem(key);
-    window.dispatchEvent(new CustomEvent(NUDGES_CHANGED, { detail: draftId }));
-  };
-  return [nudges, set];
 }
 
 const KIND_LABEL: Record<SourceKind, string> = {
@@ -371,15 +351,9 @@ export function DraftDetails({ round, draft, interpretation, compact, part = "al
   };
 
   // Nudges collect on the draft until the designer draws them together.
-  const addNudge = () => {
-    if (!panelText.trim()) return;
-    setNudges([...nudges, panelText.trim()]);
-    setPanelText("");
-  };
   const drawNudges = () => {
-    const texts = [...nudges, ...(panelText.trim() ? [panelText.trim()] : [])];
-    if (texts.length === 0) return;
-    void post(`${base}/drafts/${draft.id}/nudge`, { texts }).then(() => {
+    if (nudges.length === 0) return;
+    void post(`${base}/drafts/${draft.id}/nudge`, nudgeRequest(nudges)).then(() => {
       setNudges([]);
       setPanel(null);
       setPanelText("");
@@ -428,7 +402,7 @@ export function DraftDetails({ round, draft, interpretation, compact, part = "al
             <DraftMenu
               label={`More for draft ${name}`}
               items={[
-                { label: nudges.length ? `Nudge (${nudges.length} waiting)` : "Nudge", hint: "Direction: say what needs to change, and see it now", onSelect: () => togglePanel("nudge") },
+                { label: nudges.length ? `Nudge (${nudges.length} waiting)` : "Nudge", hint: "Say what needs to change. It waits with your other nudges until you draw them", onSelect: () => togglePanel("nudge") },
                 ...(!marks.rejection ? [{ label: "Reject", onSelect: () => togglePanel("reject") }] : []),
                 ...(earlier
                   ? [{
@@ -466,6 +440,10 @@ export function DraftDetails({ round, draft, interpretation, compact, part = "al
                 },
               ]}
             />
+            {panel === "tangents" && <DesignTangentsPopover draft={draft} name={name} onClose={() => setPanel(null)} />}
+            {panel === "nudge" && (
+              <NudgePopover name={name} onAdd={(text) => { setNudges([...nudges, { text }]); setPanel(null); }} onClose={() => setPanel(null)} />
+            )}
           </div>
           <div className="design-bar-panels">
           {panel === "react" && (
@@ -508,54 +486,6 @@ export function DraftDetails({ round, draft, interpretation, compact, part = "al
             </form>
           )}
 
-          {panel === "tangents" && <DesignTangents draft={draft} name={name} open onAsked={() => setPanel(null)} />}
-          {panel === "nudge" && (
-            <div className="nudge-panel">
-              {nudges.length > 0 && (
-                <ul className="nudge-list" aria-label={`Nudges waiting for draft ${name}`}>
-                  {nudges.map((n, i) => (
-                    <li key={i}>
-                      <span className="designer">{n}</span>
-                      <button className="link" aria-label={`Remove nudge: ${n}`} onClick={() => setNudges(nudges.filter((_, j) => j !== i))}>
-                        Remove
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <form
-                className="inline-form"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  addNudge();
-                }}
-              >
-                <input
-                  className="input designer"
-                  autoFocus
-                  aria-label={`Nudge for draft ${name}`}
-                  placeholder={nudges.length ? "and another…" : "same, but airier"}
-                  value={panelText}
-                  onChange={(e) => setPanelText(e.target.value)}
-                  onKeyDown={(e) => e.key === "Escape" && setPanel(null)}
-                />
-                <button className="button" disabled={!panelText.trim()}>
-                  Add
-                </button>
-              </form>
-              <div className="nudge-draw">
-                <button
-                  className="button primary"
-                  disabled={action.busy || blocked || (nudges.length === 0 && !panelText.trim())}
-                  onClick={drawNudges}
-                >
-                  {nudges.length + (panelText.trim() ? 1 : 0) > 1 ? "Draw 3 with these nudges" : "Draw 3 like this"}
-                </button>
-                {blocked && <span className="hint">You can keep adding nudges. Drawing waits for the round in progress.</span>}
-              </div>
-            </div>
-          )}
-
           </div>
     </>
   );
@@ -583,18 +513,29 @@ export function DraftDetails({ round, draft, interpretation, compact, part = "al
         const apart = apartLine(draft, interpretation.answer ?? draft.parti?.idea ?? null);
         return apart ? <p className="design-apart">{apart}</p> : null;
       })()}
+      {/* The option that fills the thread's slot says so, in the slot's words. */}
+      {interpretation.slot && (
+        <p className="design-slot" title="The kind of option every fresh round includes, set in the Harness">
+          <span className="ctx-label">Fills your slot</span> <span className="designer">{interpretation.slot}</span>
+        </p>
+      )}
       {/* What you said about it, first: your own words lead, before anything the model says. */}
       {ready && (nudges.length > 0 || reactions.some((r) => ["comment", "point", "nudge"].includes(r.kind))) && (
         <section className="details-section" aria-label="Your reactions">
           <h4 className="details-heading">Your reactions</h4>
           {nudges.length > 0 && (
-            <div className="waiting-nudges">
-              <span className="ctx-label">{nudges.length === 1 ? "A nudge waiting to be drawn" : `${nudges.length} nudges waiting to be drawn`}</span>
-              <ul className="nudge-list">
+            <div className="reaction-box waiting-box">
+              <span className="reaction-kind">{nudges.length === 1 ? "Nudge waiting to be drawn" : `${nudges.length} nudges waiting to be drawn`}</span>
+              <ul className="waiting-lines">
                 {nudges.map((n, i) => (
                   <li key={i}>
-                    <span className="designer">{n}</span>
-                    <button className="link" aria-label={`Remove nudge: ${n}`} onClick={() => setNudges(nudges.filter((_, j) => j !== i))}>Remove</button>
+                    <span>
+                      {n.part && <span className="element-path">On {n.part}: </span>}
+                      <span className="designer">{n.text}</span>
+                    </span>
+                    <button className="icon-button reaction-remove" aria-label={`Remove nudge: ${n.text}`} title="Remove" onClick={() => setNudges(nudges.filter((_, j) => j !== i))}>
+                      <Icon name="close" />
+                    </button>
                   </li>
                 ))}
               </ul>
@@ -723,6 +664,11 @@ function ReactionList({ reactions, readings = [] }: { reactions: Reaction[]; rea
               <img src={r.cropUrl} alt="" />
             </button>
           )}
+          {r.kind !== "nudge" && (
+            <button className="icon-button reaction-remove" aria-label="Delete reaction" title="Delete" onClick={() => void remove(r.id)}>
+              <Icon name="close" />
+            </button>
+          )}
           <span>
             {r.kind === "nudge" && <span className="reaction-kind">Nudged: </span>}
             {r.kind === "nudge" && r.text.includes("\n") ? (
@@ -736,15 +682,9 @@ function ReactionList({ reactions, readings = [] }: { reactions: Reaction[]; rea
             {r.kind === "nudge" && nudgeRound(r.id) && <span className="element-path"> (round {nudgeRound(r.id)!.number})</span>}
             <ReadAs readings={readings.filter((x) => x.reactionId === r.id)} />
             {r.kind !== "nudge" && (
-              <button className="link" aria-label="Delete reaction" onClick={() => void remove(r.id)}>
-                Delete
-              </button>
-            )}
-            {r.kind !== "nudge" && (
-              <>
-                {" "}
+              <span className="reaction-actions">
                 <PromoteMenu text={r.text} id={r.id} origin={`your ${r.kind === "point" ? "point" : "comment"}, round ${roundOf(r.draftId) ?? "?"}`} />
-              </>
+              </span>
             )}
           </span>
         </li>
@@ -760,6 +700,46 @@ interface MenuItem {
 }
 
 /** The "⋯" menu for a draft's less frequent actions. */
+/**
+ * A nudge for the whole design, from its ⋯ menu: the same card as a nudge on a part in the full-size
+ * view, without the React/Nudge switch. It joins the waiting nudges in Your reactions.
+ */
+function NudgePopover({ name, onAdd, onClose }: { name: string; onAdd: (text: string) => void; onClose: () => void }) {
+  const [text, setText] = useState("");
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const onDown = (e: MouseEvent) => box.current && !box.current.contains(e.target as Node) && onClose();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      onClose();
+    };
+    window.addEventListener("mousedown", onDown);
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      window.removeEventListener("mousedown", onDown);
+      window.removeEventListener("keydown", onKey, true);
+    };
+  }, [onClose]);
+  const add = () => text.trim() && onAdd(text.trim());
+  return (
+    <div ref={box} className="point-card nudge-popover" role="dialog" aria-label={`Nudge ${name}`}>
+      <p className="point-card-at">Nudge this design</p>
+      <form onSubmit={(e) => { e.preventDefault(); add(); }}>
+        <textarea className="input designer" autoFocus rows={3} value={text} onChange={(e) => setText(e.target.value)}
+          aria-label={`How ${name} should change`} placeholder="How it should change, e.g. same, but airier"
+          onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); add(); } }} />
+        <p className="hint point-card-hint">Joins your waiting nudges. Draw them together from Your reactions.</p>
+        <div className="point-card-actions">
+          <button className="button primary small" disabled={!text.trim()}>Add nudge</button>
+        </div>
+      </form>
+      <button type="button" className="icon-button point-card-close" onClick={onClose} aria-label="Close" title="Close (Esc)"><Icon name="close" /></button>
+    </div>
+  );
+}
+
 function DraftMenu({ label, items }: { label: string; items: MenuItem[] }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -1077,6 +1057,7 @@ function AssumptionItem({ draft, index, full = false }: { draft: Draft; index: n
   }
   return (
     <li data-ref={`assumption:${index}`} className={`assumption ${a.answer ? "is-settled" : ""}`}>
+      <span className="needs-kind">Assumption</span>
       <p className="assumption-q">{a.question}</p>
       {a.answer ? (
         <Said tone={a.answer === "yes" ? "yes" : "other"} label={chose!} note={a.answer === "yes" ? " (what it chose)" : undefined}
@@ -1118,17 +1099,32 @@ function NeedsYou({ draft, origin }: { draft: Draft; origin: string }) {
     ...trades.filter(({ t }) => t.against).map(({ i }) => ({ kind: "trade" as const, i })),
     ...draft.assumptions.map((a, i) => ({ a, i })).filter(({ a }) => !a.answer && a.alternative).map(({ i }) => ({ kind: "assume" as const, i })),
     ...trades.filter(({ t }) => !t.against).map(({ i }) => ({ kind: "trade" as const, i })),
-  ].slice(0, 3);
+  ];
+  // Three at a time; the rest wait behind a count, so it's clear there's more.
+  const [all, setAll] = useState(false);
   if (items.length === 0) return null;
+  const shown = all ? items : items.slice(0, 3);
+  const more = items.length - shown.length;
   return (
     <section className="ctx-card needs-you" aria-label="Needs you">
       <ul className="needs-you-list">
-        {items.map((it) => it.kind === "trade"
+        {shown.map((it) => it.kind === "trade"
           ? <TradeoffItem key={`t${it.i}`} draft={draft} index={it.i} origin={origin} full />
           : <AssumptionItem key={`a${it.i}`} draft={draft} index={it.i} full />)}
       </ul>
+      {more > 0 && (
+        <button className="link needs-more" onClick={() => setAll(true)}>{countWord(more, true)} more</button>
+      )}
+      {all && items.length > 3 && <button className="link needs-more" onClick={() => setAll(false)}>Show fewer</button>}
     </section>
   );
+}
+
+/** A count in words under ten (one, two… nine), in numerals from ten. */
+const NUMBER_WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
+function countWord(n: number, capital = false): string {
+  const word = n < 10 ? NUMBER_WORDS[n]! : String(n);
+  return capital ? word.charAt(0).toUpperCase() + word.slice(1) : word;
 }
 
 /** Worth it keeps the trade, not worth it turns it down, have both goes another way. */
@@ -1148,8 +1144,8 @@ function TradeoffItem({ draft, index, origin, full = false }: { draft: Draft; in
     await request(`${base}/drafts/${draft.id}/tradeoffs/${index}`, "POST", { verdict, thumb });
     if (t.cost) {
       const nudge = bothNudge(t.favours, t.cost);
-      const rest = nudges.filter((n) => n !== nudge);
-      setNudges(verdict === "both" ? [...rest, nudge] : rest);
+      const rest = nudges.filter((n) => n.text !== nudge);
+      setNudges(verdict === "both" ? [...rest, { text: nudge }] : rest);
     }
     await reload();
   });
@@ -1191,6 +1187,7 @@ function TradeoffItem({ draft, index, origin, full = false }: { draft: Draft; in
   }
   return (
     <li data-ref={`tradeoff:${index}`} className={`tradeoff ${said ? `is-weighed is-${said.value}` : ""}`}>
+      <span className="needs-kind">{t.against ? "Trade-off, against what you said" : "Trade-off"}</span>
       {t.against && (
         <p className="tradeoff-against">
           <span>Goes against what you said{t.against.round ? ` after round ${t.against.round}` : ""}: <span className="designer">{t.against.said}</span></span>
@@ -1218,10 +1215,15 @@ function TradeoffItem({ draft, index, origin, full = false }: { draft: Draft; in
 
 /** What a reason the designer gave can become: a rule for every round, a goal, or a task to do. */
 function PromoteMenu({ text, id, origin, polarity }: { text: string; id: string; origin: string; polarity?: "dont" }) {
+  const { promoted, thread } = useScreen();
+  // Once it's in the rules or the goal, the way to put it there goes.
+  const isRule = promoted.has(`rule:${id}`);
+  const inGoal = promoted.has(`goal:${id}`) || thread.statement.split("\n").some((l) => l.replace(/^\s*[-•]\s*/, "").trim() === text.trim());
+  if (isRule && inGoal) return null;
   return (
     <span className="promote-row">
-      <Promote label="Make it a rule" title="Every round in this thread follows this" item={{ kind: "rule", polarity: polarity ?? null, text, ref: `rule:${id}`, origin }} />
-      <Promote label="Add to the thread goal" title="Something every design in this thread works toward" item={{ kind: "goal", text, ref: `goal:${id}`, origin }} />
+      {!isRule && <Promote label="Make it a rule" title="Every round in this thread follows this" item={{ kind: "rule", polarity: polarity ?? null, text, ref: `rule:${id}`, origin }} />}
+      {!inGoal && <Promote label="Add to the thread goal" title="Something every design in this thread works toward" item={{ kind: "goal", text, ref: `goal:${id}`, origin }} />}
     </span>
   );
 }

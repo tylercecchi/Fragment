@@ -7,7 +7,7 @@ First, name one axis the variations differ on: the open question in how to carry
 Then write the variations:
 
 - Each keeps the nudged draft as it is, except for what the nudge asks to change.
-- Set `exaggerated` to false on all of them.
+- Set `fillsSlot` to false on all of them.
 - Ignore the axis and slots in `<recipe>`, which are for fresh rounds. Follow its rules.
 - `label`: three to six words naming how this variation carries out the nudge.
 - `rationale`: one or two sentences on what changed from the nudged draft. Describe the attempt. Do not claim it works.

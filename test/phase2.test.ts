@@ -335,9 +335,9 @@ test("a Phase 1 database migrates in place with a backup", async () => {
   v1.pragma("user_version = 0");
   v1.close();
   const db = projectDb(id);
-  assert.equal(db.pragma("user_version", { simple: true }), 32);
+  assert.equal(db.pragma("user_version", { simple: true }), 33);
   assert.deepEqual(db.prepare(`SELECT trigger FROM rounds ORDER BY number`).all(), [{ trigger: "first" }, { trigger: "pick" }]);
-  assert.ok(fs.existsSync(path.join(dir, "project.before-v32.db")));
+  assert.ok(fs.existsSync(path.join(dir, "project.before-v33.db")));
   void closeAll;
 });
 
@@ -368,7 +368,7 @@ test("a settled Phase 2 screen becomes a bookmark when upgraded", async () => {
     ALTER TABLE drafts DROP COLUMN parti;
     DROP TABLE aspects; DROP TABLE breakdowns; ALTER TABLE notes DROP COLUMN from_aspect_id;
     DROP TABLE processes; ALTER TABLE drafts DROP COLUMN checks; ALTER TABLE rounds DROP COLUMN process_id;
-    ALTER TABLE rounds DROP COLUMN stage; ALTER TABLE rounds DROP COLUMN stage_kind; ALTER TABLE drafts DROP COLUMN dropped; ALTER TABLE rounds DROP COLUMN task_id; ALTER TABLE drafts DROP COLUMN goals; ALTER TABLE project DROP COLUMN goal; ALTER TABLE rounds DROP COLUMN goal_source; ALTER TABLE rounds DROP COLUMN run_id; ALTER TABLE reactions DROP COLUMN by; DROP TABLE autopilot_runs; ALTER TABLE project DROP COLUMN fidelity; ALTER TABLE drafts DROP COLUMN grid; ALTER TABLE drafts DROP COLUMN interactions; ALTER TABLE screens DROP COLUMN kind; ALTER TABLE screens DROP COLUMN from_draft_id; ALTER TABLE drafts DROP COLUMN doc_width; ALTER TABLE rounds DROP COLUMN asking; DROP TABLE questions; DROP TABLE exports; ALTER TABLE rounds DROP COLUMN understood; ALTER TABLE interpretations DROP COLUMN answer; ALTER TABLE drafts DROP COLUMN changes; ALTER TABLE drafts DROP COLUMN bet; ALTER TABLE drafts DROP COLUMN cost; ALTER TABLE drafts DROP COLUMN assumptions; ALTER TABLE drafts DROP COLUMN goal_marks; ALTER TABLE drafts DROP COLUMN tradeoffs; ALTER TABLE reactions DROP COLUMN renewed_at; ALTER TABLE reactions DROP COLUMN dropped_at; DROP TABLE rule_suggestions; ALTER TABLE drafts DROP COLUMN mark_refs; ALTER TABLE drafts DROP COLUMN mark_boxes; ALTER TABLE rounds DROP COLUMN retry_of; ALTER TABLE rounds DROP COLUMN missing;
+    ALTER TABLE rounds DROP COLUMN stage; ALTER TABLE rounds DROP COLUMN stage_kind; ALTER TABLE drafts DROP COLUMN dropped; ALTER TABLE rounds DROP COLUMN task_id; ALTER TABLE drafts DROP COLUMN goals; ALTER TABLE project DROP COLUMN goal; ALTER TABLE rounds DROP COLUMN goal_source; ALTER TABLE rounds DROP COLUMN run_id; ALTER TABLE reactions DROP COLUMN by; DROP TABLE autopilot_runs; ALTER TABLE project DROP COLUMN fidelity; ALTER TABLE drafts DROP COLUMN grid; ALTER TABLE drafts DROP COLUMN interactions; ALTER TABLE screens DROP COLUMN kind; ALTER TABLE screens DROP COLUMN from_draft_id; ALTER TABLE drafts DROP COLUMN doc_width; ALTER TABLE rounds DROP COLUMN asking; DROP TABLE questions; DROP TABLE exports; ALTER TABLE rounds DROP COLUMN understood; ALTER TABLE interpretations DROP COLUMN answer; ALTER TABLE drafts DROP COLUMN changes; ALTER TABLE drafts DROP COLUMN bet; ALTER TABLE drafts DROP COLUMN cost; ALTER TABLE drafts DROP COLUMN assumptions; ALTER TABLE drafts DROP COLUMN goal_marks; ALTER TABLE drafts DROP COLUMN tradeoffs; ALTER TABLE reactions DROP COLUMN renewed_at; ALTER TABLE reactions DROP COLUMN dropped_at; DROP TABLE rule_suggestions; ALTER TABLE drafts DROP COLUMN mark_refs; ALTER TABLE drafts DROP COLUMN mark_boxes; ALTER TABLE rounds DROP COLUMN retry_of; ALTER TABLE rounds DROP COLUMN missing; ALTER TABLE interpretations DROP COLUMN slot;
   `);
   fresh.pragma("user_version = 1");
   const { closeAll } = await import("../server/db.js");

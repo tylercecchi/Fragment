@@ -259,7 +259,7 @@ export async function startFakeAnthropic(defaults: Partial<FakeControls> = {}): 
           rationale: "Tries leading with what is safe to spend, and accepts hiding the exact balance.",
           noteIds: noteIds.slice(0, 2),
           manifestationIds: [...ids(/\[manifestation ([a-f0-9]+)\]/g).slice(0, 1), "ffffffffff"],
-          exaggerated: !lastText.includes("close variations") && i === count - 1,
+          fillsSlot: !lastText.includes("close variations") && i === count - 1,
         })),
       });
     }

@@ -10,12 +10,12 @@ import { isStructural } from "../shared/types.js";
  * A thread's recipe: the standing instructions every round in it follows when making options.
  * It starts from Fragment's defaults (one exaggerated option, a list of clichés to avoid), and
  * the designer shapes it by promoting things from their rounds, rewriting, and removing.
- * The axis and slots shape fresh rounds of options; rules and guidance shape every round.
+ * The slot shapes fresh rounds of options; rules and guidance shape every round.
  */
 
 type Row = Record<string, any>;
 
-const KINDS: RecipeKind[] = ["axis", "slot", "rule", "guide"];
+const KINDS: RecipeKind[] = ["slot", "rule", "guide"];
 
 const DEFAULTS: { key: string; kind: RecipeKind; text: string; polarity: "do" | "dont" | null; scope?: GuideScope }[] = [
   { key: "exaggerated", kind: "slot", text: "One pushes the idea to an extreme you probably wouldn't ship, to show where it breaks.", polarity: null },
@@ -168,7 +168,7 @@ export function startWithDefaultsSet(id: string) {
 
 /**
  * Uses a set on a thread: its kinds of option, rules and style defaults (for every screen) become the
- * set's. Returns what they were, so it can be undone. Screen-specific items and the axis stay.
+ * set's. Returns what they were, so it can be undone. Screen-specific items stay.
  */
 export function useDefaultsSet(db: Database.Database, threadId: string, id: string): SavedItem[] {
   const items = setItems(id);
@@ -218,7 +218,22 @@ function insert(db: Database.Database, threadId: string, item: { kind: RecipeKin
 
 export function listRecipe(db: Database.Database, threadId: string): RecipeItem[] {
   seed(db, threadId);
+  oneSlot(db, threadId);
   return (db.prepare(`SELECT * FROM recipe_items WHERE thread_id=? ORDER BY position, created_at`).all(threadId) as Row[]).map(toItem);
+}
+
+/**
+ * A fresh round has one slot at most, so it can be checked: the option that fills it says so.
+ * If a thread has more (from before the cap, or a set brought in), the latest stays.
+ */
+function oneSlot(db: Database.Database, threadId: string) {
+  const slots = db.prepare(`SELECT id FROM recipe_items WHERE thread_id=? AND kind='slot' ORDER BY position DESC, created_at DESC`).all(threadId) as Row[];
+  for (const extra of slots.slice(1)) db.prepare(`DELETE FROM recipe_items WHERE id=?`).run(extra.id);
+}
+
+/** The slot a fresh round of this screen fills, if the thread has one. */
+export function slotFor(db: Database.Database, threadId: string | null, screenId: string): RecipeItem | null {
+  return recipeFor(db, threadId, screenId).find((i) => i.kind === "slot") ?? null;
 }
 
 /** The items in force for one screen: those for every screen in the thread, and those for it. */
@@ -227,7 +242,7 @@ export function recipeFor(db: Database.Database, threadId: string | null, screen
   return listRecipe(db, threadId).filter((i) => i.screenId === null || i.screenId === screenId);
 }
 
-/** Adds an item: written by the designer, or promoted from a round. An axis replaces the one already in force there. */
+/** Adds an item: written by the designer, or promoted from a round. A slot replaces the one already there. */
 export function addRecipeItem(db: Database.Database, threadId: string, body: Partial<RecipeItem>): RecipeItem {
   if (!db.prepare(`SELECT 1 FROM threads WHERE id=?`).get(threadId)) throw new Error("Thread not found.");
   const kind = body.kind as RecipeKind;
@@ -240,8 +255,8 @@ export function addRecipeItem(db: Database.Database, threadId: string, body: Par
   }
   const screenId = typeof body.screenId === "string" ? body.screenId : null;
   const id = db.transaction(() => {
-    // One axis at a time for any screen: a new one takes the place of the last.
-    if (kind === "axis") db.prepare(`DELETE FROM recipe_items WHERE thread_id=? AND kind='axis' AND screen_id IS ?`).run(threadId, screenId);
+    // One slot at a time, so it can be checked: a new one takes the place of the last.
+    if (kind === "slot") db.prepare(`DELETE FROM recipe_items WHERE thread_id=? AND kind='slot'`).run(threadId);
     return insert(db, threadId, {
       kind, text, screenId,
       scope: body.scope === "visual" || body.scope === "wireframe" ? body.scope : null,
@@ -263,7 +278,6 @@ export function patchRecipeItem(db: Database.Database, id: string, body: { text?
   if (body.polarity !== undefined) db.prepare(`UPDATE recipe_items SET polarity=? WHERE id=?`).run(body.polarity === "do" || body.polarity === "dont" ? body.polarity : null, id);
   if (body.screenId !== undefined) {
     const screenId = typeof body.screenId === "string" ? body.screenId : null;
-    if (row.kind === "axis") db.prepare(`DELETE FROM recipe_items WHERE thread_id=? AND kind='axis' AND screen_id IS ? AND id != ?`).run(row.thread_id, screenId, id);
     db.prepare(`UPDATE recipe_items SET screen_id=? WHERE id=?`).run(screenId, id);
   }
 }
@@ -281,18 +295,12 @@ export function restoreDefaults(db: Database.Database, threadId: string, which: 
     .forEach((d) => insert(db, threadId, { ...d, source: which === FRAGMENT_SET ? "default" : "mine" }));
 }
 
-/** Whether a fresh round should include an exaggerated option: the slot is still in the recipe. */
-export function wantsExaggerated(db: Database.Database, threadId: string | null, screenId: string): boolean {
-  if (!threadId) return true;
-  return recipeFor(db, threadId, screenId).some((i) => i.kind === "slot" && i.key === "exaggerated");
-}
 
 /** The recipe as the model reads it, at the top of every round's context. */
 export function recipeBlock(db: Database.Database, threadId: string | null, screenId: string): string {
   const items = recipeFor(db, threadId, screenId);
   if (items.length === 0) return "";
-  const axis = items.find((i) => i.kind === "axis");
-  const slots = items.filter((i) => i.kind === "slot");
+  const slots = items.filter((i) => i.kind === "slot").slice(0, 1);
   const rules = items.filter((i) => i.kind === "rule");
   // A wireframe has no opinion on visual design, so defaults about it wait for whoever designs it next.
   const structural = isStructural(threadFidelity(db, threadId));
@@ -302,9 +310,8 @@ export function recipeBlock(db: Database.Database, threadId: string | null, scre
     "<recipe>",
     "How the designer wants options made in this thread. These are standing instructions, in their words where marked; follow them in every round.",
   ];
-  if (axis || slots.length) lines.push("", "For a fresh round of options (not variations of a pick):");
-  if (axis) lines.push(`- The options differ on: ${axis.text}`);
-  for (const s of slots) lines.push(`- Slot${s.key === "exaggerated" ? " [exaggerated]" : ""}: ${s.text}`);
+  if (slots.length) lines.push("", "For a fresh round of options (not variations of a pick):");
+  for (const s of slots) lines.push(`- Slot${s.key === "exaggerated" ? " [exaggerated]" : ""}, exactly one option fills it: ${s.text}`);
   if (rules.length) lines.push("", "Rules every design follows:", ...rules.map((r) => `- ${polar(r)}${r.text}${r.source !== "default" ? " (the designer's)" : ""}`));
   if (guide.length) lines.push("", "Style defaults, which the notes override where they disagree:", ...guide.map((g) => `- ${polar(g)}${g.text}`));
   lines.push("</recipe>");

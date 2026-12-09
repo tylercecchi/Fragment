@@ -230,7 +230,7 @@ test("one failed draft leaves the others standing and can be redrawn", async () 
 test("a malformed interpret reply retries once, then fails with a readable error", async () => {
   const base = await project("immediate");
   const note = await newNote(base, "calm");
-  const three = { axis: "x", interpretations: [1, 2, 3].map((n) => ({ label: `L${n}`, rationale: "r", noteIds: [], exaggerated: n === 1 })) };
+  const three = { axis: "x", interpretations: [1, 2, 3].map((n) => ({ label: `L${n}`, rationale: "r", noteIds: [], fillsSlot: n === 1 })) };
   fake.interpretReplies.push(three, three);
   const { screen } = await call<ScreenDetail>(`${base}/screens`, "POST", {
     name: "Home", purpose: "p", includedNoteIds: [note.id], excludedNoteIds: [],
@@ -249,7 +249,7 @@ test("hallucinated note ids are dropped from an interpretation's sources", async
   const note = await newNote(base, "calm");
   fake.interpretReplies.push({
     axis: "x",
-    interpretations: [0, 1, 2, 3].map((n) => ({ label: `L${n}`, rationale: "r", noteIds: [note.id, "deadbeef00"], exaggerated: n === 0 })),
+    interpretations: [0, 1, 2, 3].map((n) => ({ label: `L${n}`, rationale: "r", noteIds: [note.id, "deadbeef00"], fillsSlot: n === 0 })),
   });
   const { screen } = await call<ScreenDetail>(`${base}/screens`, "POST", {
     name: "Home", purpose: "p", includedNoteIds: [note.id], excludedNoteIds: [],

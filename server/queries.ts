@@ -96,6 +96,7 @@ export const toInterpretation = (r: Row, db?: Database.Database): Interpretation
   noteIds: ids(r.note_ids),
   manifestations: db ? usedManifestations(db, ids(r.manifestation_ids ?? "[]")) : [],
   exaggerated: !!r.exaggerated,
+  slot: r.slot ?? null,
   source: r.source,
   status: r.status,
   answer: r.answer ?? null,

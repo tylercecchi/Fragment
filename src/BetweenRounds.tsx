@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { TANGENT_MOVES, type Draft, type Question, type Round, type Tangent, type TangentMove } from "../shared/types";
 import { request, useAction } from "./api";
 import { Promote } from "./Promote";
@@ -163,6 +163,71 @@ export function DesignTangents({ draft, name, open, onAsked }: { draft: Draft; n
         <p className="hint">{kept.map((t) => TANGENT_MOVES[t.move].name).join(", ")} kept as {kept.length === 1 ? "a note" : "notes"}.</p>
       )}
     </section>
+  );
+}
+
+/**
+ * Tangents on a design from its ⋯ menu, in the canvas's popover: what's waiting to keep or discard,
+ * then all five moves or one, as a menu.
+ */
+export function DesignTangentsPopover({ draft, name, onClose }: { draft: Draft; name: string; onClose: () => void }) {
+  const { base, reload } = useScreen();
+  const asking = useAction();
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const onDown = (e: MouseEvent) => box.current && !box.current.contains(e.target as Node) && onClose();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      onClose();
+    };
+    window.addEventListener("mousedown", onDown);
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      window.removeEventListener("mousedown", onDown);
+      window.removeEventListener("keydown", onKey, true);
+    };
+  }, [onClose]);
+  const waiting = draft.tangents.filter((t) => t.status === "suggested");
+  const kept = draft.tangents.filter((t) => t.status === "kept").length;
+  // The lines being thought about: the move asked for, or every line when all five were.
+  const [pending, setPending] = useState<Set<TangentMove | "all">>(new Set());
+  const ask = (moves: TangentMove[]) => {
+    const lines: (TangentMove | "all")[] = moves.length ? moves : ["all", ...MOVES];
+    setPending((now) => new Set([...now, ...lines]));
+    void asking.run(async () => {
+      await request(`${base}/tangents`, "POST", { target: { kind: "draft", id: draft.id }, moves });
+      await reload();
+    }).finally(() => setPending((now) => new Set([...now].filter((x) => !lines.includes(x)))));
+  };
+  const spinner = (line: TangentMove | "all") => pending.has(line) && <span className="spinner menu-spinner" role="status" aria-label="Thinking" />;
+  return (
+    <div ref={box} className="canvas-popover tangent-popover design-tangent-popover" role="dialog" aria-label={`Tangents on ${name}`}>
+      <p className="hint">Provocations that push this design somewhere new. Keep the ones worth writing up.</p>
+      {waiting.map((t) => <DesignTangent key={t.id} tangent={t} />)}
+      {waiting.length > 0 && <p className="canvas-popover-title">Ask for more</p>}
+      <ul className="move-list">
+        <li>
+          <button className="menu-item has-spinner" disabled={pending.has("all")} onClick={() => ask([])}>
+            All five moves
+            <span className="menu-hint">One of each</span>
+            {spinner("all")}
+          </button>
+        </li>
+        {MOVES.map((m) => (
+          <li key={m}>
+            <button className="menu-item has-spinner" disabled={pending.has(m)} onClick={() => ask([m])}>
+              {TANGENT_MOVES[m].name}
+              <span className="menu-hint">{TANGENT_MOVES[m].does}</span>
+              {spinner(m)}
+            </button>
+          </li>
+        ))}
+      </ul>
+      {asking.error && <p className="error">{asking.error}</p>}
+      {kept > 0 && <p className="hint">{kept === 1 ? "1 tangent" : `${kept} tangents`} kept as notes.</p>}
+    </div>
   );
 }
 

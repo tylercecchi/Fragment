@@ -5,6 +5,7 @@ import { DraftBadges, draftMarks, markClasses } from "./Draft";
 import { Icon } from "./icons";
 import { DraftIframe } from "./Frame";
 import { readReactionSoon } from "./readReaction";
+import { addPendingNudge } from "./pendingNudges";
 import { useScreen } from "./screenContext";
 import { findDraft, letter, partName, shortPath, Thinking } from "./util";
 
@@ -39,6 +40,7 @@ export function FullSize({ draftId, onMove, onClose }: { draftId: string; onMove
   // What to do with the selected part: a reaction to it, or a nudge that draws variations changing it.
   const [mode, setMode] = useState<"react" | "nudge">("react");
   const [saved, setSaved] = useState<string | null>(null);
+  const [queued, setQueued] = useState<string | null>(null);
   const action = useAction();
   const measuring = useAction();
 
@@ -94,6 +96,7 @@ export function FullSize({ draftId, onMove, onClose }: { draftId: string; onMove
     setSelection(null);
     setText("");
     setSaved(null);
+    setQueued(null);
   }, [draftId]);
 
   // Drafts from before pointing existed have no measured height yet.
@@ -137,6 +140,7 @@ export function FullSize({ draftId, onMove, onClose }: { draftId: string; onMove
   const finish = async (region: Region) => {
     setSelection({ region, located: null, error: null });
     setSaved(null);
+    setQueued(null);
     try {
       const located = await request<Located>(`${base}/drafts/${current.draft.id}/locate`, "POST", { region });
       const isClick = region.width < 6 && region.height < 6;
@@ -158,16 +162,15 @@ export function FullSize({ draftId, onMove, onClose }: { draftId: string; onMove
     });
   };
 
+  // A nudge on a part joins the design's waiting nudges, to be drawn with the rest from its reactions.
   const sendNudge = () => {
     if (!selection || !text.trim()) return;
-    void action.run(async () => {
-      const posted = await request(`${base}/drafts/${current.draft.id}/nudge`, "POST", { text, region: selection.region });
-      setSelection(null);
-      setText("");
-      await reload();
-      readReactionSoon(base, posted, reload);
-      dialog.current?.close();
-    });
+    const part = selection.located ? partName(selection.located) : undefined;
+    addPendingNudge(current.draft.id, { text: text.trim(), part, region: selection.region });
+    setQueued(part ?? "that part");
+    setSaved(null);
+    setSelection(null);
+    setText("");
   };
 
   const savePart = () => {
@@ -175,6 +178,7 @@ export function FullSize({ draftId, onMove, onClose }: { draftId: string; onMove
     void action.run(async () => {
       await request(`${base}/drafts/${current.draft.id}/parts`, "POST", { region: selection.region });
       setSaved(selection.located ? partName(selection.located) : "That part");
+      setQueued(null);
       setSelection(null);
       setText("");
     });
@@ -287,7 +291,7 @@ export function FullSize({ draftId, onMove, onClose }: { draftId: string; onMove
                   onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); mode === "react" ? savePoint(e) : sendNudge(); } }} />
                 <p className="hint point-card-hint">{mode === "react" ? "Kept as direction for the next rounds." : "Draws 3 variations of this design that change this part."}</p>
                 <div className="point-card-actions">
-                  <button className="button primary small" disabled={action.busy || !text.trim()}>{mode === "react" ? "Add reaction" : "Draw 3 with this nudge"}</button>
+                  <button className="button primary small" disabled={action.busy || !text.trim()}>{mode === "react" ? "Add reaction" : "Add nudge"}</button>
                   <button type="button" className="button small point-card-save" disabled={action.busy} onClick={savePart} title="Keep this part in Bookmarks, to mix or use on another screen">
                     <Icon name="bookmark" /> Save to Bookmarks
                   </button>
@@ -305,7 +309,7 @@ export function FullSize({ draftId, onMove, onClose }: { draftId: string; onMove
         <p className="fullsize-hint" role="status">
           {!canPoint
             ? (measuring.error ? `Can't select on this design: ${measuring.error}` : <Thinking>Getting the design ready to select on</Thinking>)
-            : saved ? `Saved ${saved} to Bookmarks.` : "Click or drag on the design to select part of it, then react, nudge, or save it."}
+            : queued ? `Nudge on ${queued} added. Draw it with your other nudges from the design’s reactions.` : saved ? `Saved ${saved} to Bookmarks.` : "Click or drag on the design to select part of it, then react, nudge, or save it."}
         </p>
       )}
     </dialog>

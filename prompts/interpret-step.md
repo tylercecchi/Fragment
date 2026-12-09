@@ -8,7 +8,7 @@ Then write them:
 
 - Each keeps what earlier tasks settled, as the design in `<picked_draft>` shows and `<tasks>` says, and changes what this task is about. Where the task needs something new, add it; where it needs something changed, change it. Don't undo a settled decision.
 - Each takes a clearly different position on the axis, so seeing them side by side makes the task's question easier to judge.
-- Set `exaggerated` to false on all of them.
+- Set `fillsSlot` to false on all of them.
 - Ignore the axis and slots in `<recipe>`, which are for fresh rounds. Follow its rules.
 - `label`: three to six words naming this way of doing the task.
 - `rationale`: one or two sentences on what it does for the task and which tradeoff it accepts. Describe the attempt. Do not claim it works.

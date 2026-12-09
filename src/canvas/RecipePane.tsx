@@ -42,9 +42,9 @@ export function Approach({ projectId, thread, fidelity = "wireframe", items, rel
       {data && (
         <>
           <DefaultsLibraryPanel base={base} thread={thread} library={library} reload={reload} />
-          <Section ctx={ctx} kind="slot" title="Every fresh round includes" items={of("slot")}
-            tip="Kinds of option a fresh round of four must have, one option each, such as one that pushes the idea to an extreme. Variations of a pick ignore these."
-            empty="No set kinds of option. Add one, such as one that pushes the idea to an extreme."
+          <Section ctx={ctx} kind="slot" title="Every fresh round includes" items={of("slot")} one
+            tip="One kind of option every fresh round of four must have, such as one that pushes the idea to an extreme. Exactly one option fills it, and says so. Variations of a pick ignore it. To change it, edit or remove this one."
+            empty="No set kind of option. Add one, such as one that pushes the idea to an extreme."
             placeholder="One that…" />
           <Section ctx={ctx} kind="rule" title="Rules" items={of("rule")}
             tip="Firm instructions about what a design does or says. Every round follows them, as firmly as your notes. Write your own with Add, or promote a rejection, comment, point, or a choice the model made."
@@ -87,8 +87,10 @@ interface Group {
   hint: string;
 }
 
-function Section({ ctx, kind, title, tip, items, empty, placeholder, polar, groups, hiddenNote }: {
+function Section({ ctx, kind, title, tip, items, empty, placeholder, polar, groups, hiddenNote, one }: {
   ctx: Ctx; kind: RecipeKind; title: string; tip?: string; items: RecipeItem[]; empty: string; placeholder: string; polar?: boolean;
+  /** Holds one item at most: no Add once it has one. */
+  one?: boolean;
   /** Style defaults come in two groups: about the wireframe, or about visual design (shown only at Full). */
   groups?: Group[];
   /** What's held back by the current Fidelity, in a line. */
@@ -119,7 +121,7 @@ function Section({ ctx, kind, title, tip, items, empty, placeholder, polar, grou
       ) : (
         <ByPolarity ctx={ctx} items={items} polar={polar} foldKey={`${ctx.threadId}:${kind}:${single?.scope ?? "all"}`} />
       )}
-      <Add ctx={ctx} kind={kind} placeholder={placeholder} polar={polar} />
+      {!(one && items.length > 0) && <Add ctx={ctx} kind={kind} placeholder={placeholder} polar={polar} />}
       {groups && !single && <p className="agent-meta">New ones go where their words suggest. Move any that land in the wrong group.</p>}
       {hiddenNote && <p className="agent-meta recipe-hidden-note">{hiddenNote}</p>}
     </section>

@@ -8,7 +8,7 @@ import { getProject, toInterpretation } from "./queries.js";
 import { captureScreenshot, cropRegion, locate, type Layout } from "./screenshot.js";
 import { splitParti } from "./parti.js";
 import { threadFidelity } from "./threads.js";
-import { wantsExaggerated } from "./recipe.js";
+import { slotFor } from "./recipe.js";
 import { checkSources, marksOf, splitSources } from "./sources.js";
 import { suggestRules } from "./ruleSuggestions.js";
 
@@ -50,14 +50,14 @@ const INTERPRET_SCHEMA = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["label", "answer", "rationale", "noteIds", "manifestationIds", "exaggerated"],
+        required: ["label", "answer", "rationale", "noteIds", "manifestationIds", "fillsSlot"],
         properties: {
           label: { type: "string" },
           answer: { type: "string" },
           rationale: { type: "string" },
           noteIds: { type: "array", items: { type: "string" } },
           manifestationIds: { type: "array", items: { type: "string" } },
-          exaggerated: { type: "boolean" },
+          fillsSlot: { type: "boolean" },
         },
       },
     },
@@ -132,16 +132,16 @@ export function retryInterpret(projectId: string, roundId: string) {
 interface Parsed {
   axis: string;
   understood?: { heard: string; took: string }[];
-  interpretations: { label: string; answer?: string; rationale: string; noteIds: string[]; manifestationIds?: string[]; exaggerated: boolean }[];
+  interpretations: { label: string; answer?: string; rationale: string; noteIds: string[]; manifestationIds?: string[]; fillsSlot: boolean }[];
 }
 
-export function checkInterpretations(value: Parsed, count: number, needsExaggerated: boolean): string | null {
+export function checkInterpretations(value: Parsed, count: number, needsSlot: boolean): string | null {
   if (!value.axis?.trim()) return "no named axis";
   if (value.interpretations?.length !== count) {
     return `${value.interpretations?.length ?? 0} interpretations instead of ${count}`;
   }
-  const exaggerated = value.interpretations.filter((i) => i.exaggerated).length;
-  if (needsExaggerated && exaggerated !== 1) return `${exaggerated} exaggerated interpretations instead of 1`;
+  const filling = value.interpretations.filter((i) => i.fillsSlot).length;
+  if (needsSlot && filling !== 1) return `${filling} options filling the slot instead of 1`;
   if (value.interpretations.some((i) => !i.label.trim() || !i.rationale.trim())) return "an empty label or rationale";
   return null;
 }
@@ -190,8 +190,9 @@ async function interpret(projectId: string, roundId: string) {
     db.prepare(`UPDATE rounds SET bundle=? WHERE id=?`).run(JSON.stringify(bundle), roundId);
 
     const isFirst = round.trigger === "first";
-    // The exaggerated option is a slot in the thread's recipe; the designer may have removed it.
-    const exaggerate = isFirst && wantsExaggerated(db, round.thread_id, round.screen_id);
+    // A fresh round fills the thread's one slot, if it has one (the exaggerated option, by default):
+    // exactly one option says it fills it, which is checked.
+    const slot = isFirst ? slotFor(db, round.thread_id, round.screen_id) : null;
     // A step of a task starts with as many options as a fresh round: it's new work, built on what's settled.
     const count = isFirst || round.trigger === "step" ? FIRST_ROUND_COUNT : NEXT_ROUND_COUNT;
     const designerGoal = round.goal_source === "designer" && round.axis ? round.axis as string : null;
@@ -223,7 +224,7 @@ async function interpret(projectId: string, roundId: string) {
     let problem: string | null = null;
     for (let attempt = 0; attempt < 2 && !parsed; attempt++) {
       const value = JSON.parse(await generate({ step: "interpret", schema: INTERPRET_SCHEMA, content })) as Parsed;
-      problem = checkInterpretations(value, count, exaggerate);
+      problem = checkInterpretations(value, count, !!slot);
       if (!problem) parsed = value;
     }
     if (!parsed) throw new GenerationError(`The model returned ${problem}. Try again.`);
@@ -235,8 +236,8 @@ async function interpret(projectId: string, roundId: string) {
       bundle.blocks.flatMap((b) => (b.kind === "text" ? [...b.text.matchAll(/\[manifestation ([a-f0-9]+)\]/g)].map((m) => m[1]!) : [])),
     );
     const insert = db.prepare(
-      `INSERT INTO interpretations (id, round_id, position, label, rationale, note_ids, manifestation_ids, exaggerated, answer)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO interpretations (id, round_id, position, label, rationale, note_ids, manifestation_ids, exaggerated, answer, slot)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
     db.transaction(() => {
       db.prepare(`DELETE FROM interpretations WHERE round_id=?`).run(roundId);
@@ -245,8 +246,9 @@ async function interpret(projectId: string, roundId: string) {
           newId(), roundId, position, item.label.trim(), item.rationale.trim(),
           JSON.stringify(item.noteIds.filter((id) => known.has(id))),
           JSON.stringify((item.manifestationIds ?? []).filter((id) => sentManifestations.has(id))),
-          exaggerate && item.exaggerated ? 1 : 0,
+          slot && item.fillsSlot && slot.key === "exaggerated" ? 1 : 0,
           item.answer?.trim().slice(0, 120) || null,
+          slot && item.fillsSlot ? slot.text : null,
         );
       });
       const understood = (parsed!.understood ?? [])
@@ -345,7 +347,7 @@ export async function renderDraft(projectId: string, draftId: string, extra = ""
         ? `It uses these ways the designer's concepts can show up:\n${own.manifestations.map((m) => `- ${m.conceptName}: ${m.description}`).join("\n")}`
         : "",
       exaggerated: !own.exaggerated
-        ? ""
+        ? own.slot ? `This draft fills the designer's slot for this round: "${own.slot}". Make that unmistakable.` : ""
         : layered
           ? "This is the agent's wildcard: a candidate the notes don't obviously point to. Commit to it fully, so the designer can see what it opens up."
           : "This is the deliberately exaggerated draft. Push the idea past what you would ship, so its limits become visible.",

@@ -393,6 +393,13 @@ const MIGRATIONS: string[] = [
   `
   ALTER TABLE threads ADD COLUMN defaults_set TEXT;
   `,
+  // 33: A fresh round has at most one slot, and the option that fills it says so: the slot's words,
+  // as they were when it was drawn. The standing "options differ on" axis is gone (a round's own
+  // question does that job), so any left from early versions go too.
+  `
+  ALTER TABLE interpretations ADD COLUMN slot TEXT;
+  DELETE FROM recipe_items WHERE kind='axis';
+  `,
 ];
 
 /** One database per project. Attachments and screenshots live beside it as files. */
